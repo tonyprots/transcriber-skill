@@ -1,0 +1,33 @@
+from audio_transcription.fillers import strip_filler_segments, strip_fillers
+from audio_transcription.models import Segment
+
+
+def test_filler_at_sentence_start_is_removed_and_next_word_capitalized() -> None:
+    assert strip_fillers("Э-э-э, мы вообще куда идём?") == ("Мы вообще куда идём?", 1)
+    assert strip_fillers("А-а, у них все окна открыты.") == ("У них все окна открыты.", 1)
+    assert strip_fillers("Хмм, эта дорога довольно длинная.") == ("Эта дорога довольно длинная.", 1)
+
+
+def test_filler_as_own_sentence_and_at_end() -> None:
+    assert strip_fillers("Все окна открыты. Хмм. Да.") == ("Все окна открыты. Да.", 1)
+    assert strip_fillers("Нужно завести аккаунт. Э-э-э") == ("Нужно завести аккаунт.", 1)
+    assert strip_fillers("собрались и-и-и ну и пошли в парк") == ("собрались ну и пошли в парк", 1)
+
+
+def test_real_words_and_single_conjunctions_survive() -> None:
+    text = "а погода там такая, что вы удивитесь, и солнце, и море, uh-huh, um"
+    assert strip_fillers(text) == ("а погода там такая, что вы удивитесь, и солнце, и море, uh-huh,", 1)
+    assert strip_fillers("Ну, так обычно и бывает с поездами.") == ("Ну, так обычно и бывает с поездами.", 0)
+
+
+def test_segment_of_only_fillers_is_dropped_and_others_kept() -> None:
+    segments = [
+        Segment(0, 1, "Э-э-э."),
+        Segment(1, 2, "Ам, привет", speakers=("speaker_1",)),
+        Segment(2, 3, "Чистое окно"),
+    ]
+    result, removed = strip_filler_segments(segments)
+    assert removed == 2
+    assert [segment.text for segment in result] == ["Привет", "Чистое окно"]
+    assert result[0].speakers == ("speaker_1",)
+    assert result[1] is segments[2]
