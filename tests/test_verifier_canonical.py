@@ -107,3 +107,37 @@ def test_preposition_next_to_the_mishearing_survives():
     segments, _, taken = run("напиши, как в ВКрософт работает", "напиши, как Microsoft работает")
     assert [c.before for c in taken] == ["ВКрософт"]
     assert segments[0].text == "напиши, как в Microsoft работает"
+
+
+def test_canonical_goes_to_the_disputed_place_not_the_first_match():
+    # «так» — частое слово: оно стоит в сегменте и раньше спорного места.
+    # Ревью 2026-10-12: канон вставал в первое вхождение, спорное оставалось.
+    segments, items, taken = run(
+        "я так считаю, поэтому открой так и проверь таблицу",
+        "я так считаю, поэтому открой Docs и проверь таблицу",
+    )
+    assert segments[0].text == "я так считаю, поэтому открой Docs и проверь таблицу"
+    assert [(c.before, c.after) for c in taken] == [("так", "Docs")]
+
+
+def test_ambiguous_place_is_left_for_a_human():
+    """Кусок повторяется, а контекст не отличает вхождения: текст не трогаем."""
+    from audio_transcription.models import ReviewItem
+
+    segments = [Segment(0.0, 10.0, "так и так")]
+    item = ReviewItem(
+        start=0.0,
+        end=10.0,
+        readable_text="так",
+        comparison_text="Docs",
+        similarity=0.5,
+        differing_tokens=("так / Docs",),
+        reason="тест",
+        kind="substantive",
+        primary_span="так",
+        verifier_span="Docs",
+    )
+    corrected, items, taken = take_verifier_canonicals(segments, [item], ENTRIES)
+    assert taken == []
+    assert corrected[0].text == "так и так"
+    assert [i.kind for i in items] == ["substantive"]
