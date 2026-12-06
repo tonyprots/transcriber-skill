@@ -13,13 +13,13 @@
 (`.github/workflows/fluidaudio.yml`) из закреплённого коммита
 [`5c19d5e`](https://github.com/FluidInference/FluidAudio/commit/5c19d5e12320e22bbfb7a1877b089d2665a69add)
 на `macos-15` (arm64), подписывает ad-hoc и публикует в неизменяемом Release
-[`fluidaudio-5c19d5e`](https://github.com/tonyprots/transcriber-skill/releases/tag/fluidaudio-5c19d5e)
+[`fluidaudio-5c19d5e-r2`](https://github.com/tonyprots/transcriber-skill/releases/tag/fluidaudio-5c19d5e-r2)
 вместе с attestation происхождения (SLSA, Sigstore). `setup.sh` или первый
 `--diarize` на Apple Silicon скачивает его по адресу из
 `bin/macos-arm64/fluidaudiocli.url` и кладёт на место, только если SHA-256
 совпал с `bin/macos-arm64/fluidaudiocli.sha256`:
 
-`521016abdc7c2a1cdc31c8fe37043f93062cae6d842c90431a05d96ab9bde4a8`
+`f6716e6d1131530ea9db56e886c61d5df8af13f81c3be37d8c29bda638bc76ad`
 
 Прогон и `doctor.py` сверяют эту сумму перед использованием. Что бинарник
 собран именно этой сборкой из этого коммита, проверяет любой:
