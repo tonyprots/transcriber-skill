@@ -25,8 +25,12 @@ def test_fetch_asks_for_pinned_revision(tmp_path: Path) -> None:
     found = weights.fetch(catalog.GIGAAM_RUSSIAN, download=download)
     assert calls[0][0] == catalog.GIGAAM_RUSSIAN.repo
     assert calls[0][1]["revision"] == catalog.GIGAAM_RUSSIAN.revision
-    # Только файлы E2E RNNT: репозиторий держит все варианты GigaAM v3 сразу.
-    assert any("e2e_rnnt_encoder" in pattern for pattern in calls[0][1]["allow_patterns"])
+    # Только файлы E2E RNNT: репозиторий держит все варианты GigaAM сразу.
+    # У v4 энкодер общий для обеих голов, а E2E-голова — свои декодер и joint.
+    patterns = calls[0][1]["allow_patterns"]
+    assert any("rnnt_encoder" in pattern for pattern in patterns)
+    assert any("rnnt_e2e_decoder" in pattern for pattern in patterns)
+    assert not any("rnnt_decoder" in pattern and "e2e" not in pattern for pattern in patterns)
     assert not any(pattern.startswith("v?_ctc") for pattern in calls[0][1]["allow_patterns"])
     assert found.revision == catalog.GIGAAM_RUSSIAN.revision
     assert found.pinned

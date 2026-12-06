@@ -12,7 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-14]
-        python: ["3.10", "3.13"]
+        python: ["3.11", "3.13"]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -31,7 +31,8 @@ jobs:
       - name: зависимости
         run: |
           python -m pip install --upgrade pip
-          python -m pip install --require-hashes -r skills/transcriber/requirements.lock
+          # lock ссылается на колесо onnx-asr в vendor/wheels относительным путём
+          (cd skills/transcriber && python -m pip install --require-hashes -r requirements.lock)
           python -m pip install -r requirements-dev.txt
       - name: ruff
         run: ruff check skills tests

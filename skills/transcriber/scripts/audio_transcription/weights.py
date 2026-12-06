@@ -47,7 +47,7 @@ class Weights:
 def _onnx_patterns(entry: ModelEntry) -> list[str]:
     """Файлы, которые onnx-asr качает для этой модели, — его же правилом.
 
-    Репозиторий GigaAM v3 держит все варианты сразу (CTC, RNNT, E2E, int8), и
+    Репозиторий GigaAM держит все варианты сразу (CTC, RNNT, E2E, int8), и
     снапшот целиком весил бы в разы больше нужного.
     """
     from onnx_asr.loader import create_asr_resolver, create_vad_resolver

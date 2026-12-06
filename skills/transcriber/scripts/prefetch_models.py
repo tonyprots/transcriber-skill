@@ -3,7 +3,7 @@
 
 Запуск: <python из .venv> scripts/prefetch_models.py [ru|en|all] [--diarize]
 
-ru  — Silero VAD, GigaAM v3 E2E, Vosk ru, Whisper Turbo;
+ru  — Silero VAD, GigaAM v4 E2E, Vosk ru, Whisper Turbo;
 en  — Silero VAD, Whisper Turbo, Parakeet TDT 0.6B v3;
 all — всё вместе. --diarize добавляет CoreML-модели FluidAudio (только Apple Silicon).
 На Linux и Intel вместо Whisper MLX скачивается faster-whisper medium.

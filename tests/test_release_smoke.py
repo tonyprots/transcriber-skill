@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 from audio_transcription import cli
-from audio_transcription.catalog import CATALOG, unpinned
+from audio_transcription.catalog import CATALOG, GIGAAM_RUSSIAN, unpinned
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "smoke"
 EXPECTED = {
@@ -56,7 +56,7 @@ def test_release_path_on_pinned_weights(tmp_path: Path) -> None:
         # Какие модели реально отработали: на Linux русский маршрут идёт
         # целиком, меняется только проверяющая — faster-whisper вместо MLX.
         models = [hypothesis["model"] for hypothesis in raw["hypotheses"]]
-        assert models[0] == "gigaam-v3-e2e-rnnt", models
+        assert models[0] == GIGAAM_RUSSIAN.model, models
         expected_verifier = (
             "mlx-community/whisper-large-v3-turbo-asr-fp16"
             if (platform.system(), platform.machine()) == ("Darwin", "arm64")

@@ -41,10 +41,11 @@
   таймкодами: на часовом интервью это 2,7 минуты звука вместо 75. Сколько
   ошибок попадает в эти места, измерено пока только на прежней, более
   грубой очереди (подробнее в «Зачем это нужно, в цифрах»).
-- **Модель под язык.** Для русского основная — GigaAM v3 от Сбера. На
-  обиходной речи она ошибается в 2,3 раза реже Whisper, которого обычно
-  ставят по умолчанию (Common Voice, 800 фраз); на зачитанных текстах с
-  иностранными именами (FLEURS) модели вровень. Для английского — Whisper
+- **Модель под язык.** Для русского основная — GigaAM v4 от Сбера (с 0.26;
+  на открытых наборах она ошибается на 23–36 % реже прежней v3). Ещё v3 на
+  обиходной речи ошибалась в 2,3 раза реже Whisper, которого обычно ставят по
+  умолчанию (Common Voice, 800 фраз); на зачитанных текстах с иностранными
+  именами (FLEURS) v3 и Whisper шли вровень. Для английского — Whisper
   Turbo с проверкой Parakeet.
 - **Словарь терминов собирается сам.** Скилл снимает кандидатов из
   расхождений моделей: сам включает замену, когда термин повторился в трёх
@@ -102,14 +103,14 @@
   проверенными маршрутами с замерами, остальные — одним Whisper с
   предупреждением.
 
-Версия 0.25.0. Автор — [Антон Проценко](https://tonyprots.ru).
+Версия 0.26.0. Автор — [Антон Проценко](https://tonyprots.ru).
 
 ## Что внутри
 
 | Задача | Русский | Английский |
 |---|---|---|
 | Сегментация | Silero VAD, окна до 20 с | то же |
-| Основная модель | GigaAM v3 E2E RNNT (onnx-asr) | Whisper large-v3-turbo (MLX) |
+| Основная модель | GigaAM v4 E2E RNNT (onnx-asr) | Whisper large-v3-turbo (MLX) |
 | Независимая проверка (`max`) | Whisper large-v3-turbo (MLX) | Parakeet TDT 0.6B v3 (onnx-asr) |
 | Лёгкая проверка (`fast`) | Vosk ru (alphacep) | нет |
 | Диаризация | FluidAudio Offline Community-1 (CoreML) | то же |
@@ -134,7 +135,7 @@
 
 ## Установка
 
-Нужны macOS или Linux, Python 3.10+ и ffmpeg. Полный набор моделей работает
+Нужны macOS или Linux, Python 3.11+ и ffmpeg. Полный набор моделей работает
 на macOS Apple Silicon; на Linux и Intel Whisper идёт через faster-whisper
 на CPU, а диаризация недоступна.
 
@@ -183,11 +184,11 @@ ln -s "$PWD/transcriber-skill/skills/transcriber" ~/.claude/skills/transcriber
 bash ~/.claude/skills/transcriber/scripts/setup.sh --models ru
 ```
 
-Модели живут в `~/.cache/huggingface`: для русского это GigaAM v3 (0,9 ГБ),
+Модели живут в `~/.cache/huggingface`: для русского это GigaAM v4 (0,9 ГБ),
 Whisper Turbo (1,5 ГБ) и Vosk ru (0,25 ГБ) для проверки в режиме `fast`, для
 английского ещё Parakeet TDT v3 (2,4 ГБ) для проверки в режиме `max`. Размер маршрута считает
 `scripts/prefetch_models.py ru --print-size`. Скилл берёт свои варианты,
-`istupakov/gigaam-v3-onnx` и `mlx-community/whisper-large-v3-turbo-asr-fp16`,
+`istupakov/gigaam-v4-onnx` и `mlx-community/whisper-large-v3-turbo-asr-fp16`,
 поэтому кэш mlx-whisper или PyTorch-версии GigaAM не переиспользуется. Другую
 MLX-модель Whisper можно подставить флагом `--whisper-model`. CoreML-модели
 диаризации FluidAudio (35 МБ) ставятся сами при первом `--diarize`. Если что-то не работает,
@@ -364,6 +365,11 @@ FluidAudio укладывается в секунды: на 20-секундно�
 Одиночные модели — те же GigaAM и Whisper без словаря и с филлерами: на
 голосовых целым файлом, на диктовках на тех же окнах, что у скилла.
 
+Таблица снята на GigaAM v3, до 0.26. Перемерить её на v4 этим эталоном
+нельзя: его размечали, глядя на текст v3 E2E, и он засчитывает её манеру
+записи как точность (сырая голова самой v3 на нём идёт вровень с v4). Сравнение
+v4 с v3 — на открытых наборах, `experiments/gigaam-v4-public`.
+
 | Конфигурация | Голосовые, WER | Диктовки, WER |
 |---|---|---|
 | Whisper large-v3-turbo, один | 14,5 % | 13,6 % |
@@ -477,7 +483,7 @@ CC-BY-4.0), FluidAudio (Apache-2.0).
 `transcriber` is a Claude Code / Codex skill for fully local transcription
 of Russian and English audio and video. It splits speech with Silero VAD,
 runs a primary model and an independent verifier on the same windows
-(GigaAM v3 → Whisper Turbo for Russian, Whisper Turbo → Parakeet TDT v3
+(GigaAM v4 → Whisper Turbo for Russian, Whisper Turbo → Parakeet TDT v3
 for English), diarizes with FluidAudio Offline Community-1 (CoreML), and produces verbatim and readable transcripts, SRT/VTT subtitles, a
 review queue of disputed spans, a glossary audit and a full manifest.
 It takes files or links: YouTube and hundreds of sites via yt-dlp, VK Video,

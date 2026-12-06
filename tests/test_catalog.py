@@ -31,26 +31,26 @@ from audio_transcription.catalog import (
 
 
 def test_newer_variants_finds_next_major() -> None:
-    assert GIGAAM_RUSSIAN.newer_variants(["gigaam-v4-e2e-rnnt"]) == ["gigaam-v4-e2e-rnnt"]
+    assert GIGAAM_RUSSIAN.newer_variants(["gigaam-v5-e2e-rnnt"]) == ["gigaam-v5-e2e-rnnt"]
 
 
 def test_newer_variants_ignores_other_families_and_older() -> None:
     """Сосед по семейству — не более новая версия той же модели."""
     candidates = [
-        "gigaam-v3-e2e-ctc",  # другая архитектура
-        "gigaam-v2-rnnt",  # другое имя и версия ниже
-        "gigaam-v3-e2e-rnnt",  # она сама
+        "gigaam-v4-e2e-ctc",  # другая архитектура
+        "gigaam-v3-e2e-rnnt",  # версия ниже
+        "gigaam-v4-e2e-rnnt",  # она сама
         "whisper-v9",  # другое семейство
     ]
     assert GIGAAM_RUSSIAN.newer_variants(candidates) == []
 
 
 def test_newer_variants_sorts_by_number_not_text() -> None:
-    """«v10» больше «v4», хотя лексикографически меньше — иначе совет устареет."""
+    """«v10» больше «v5», хотя лексикографически меньше — иначе совет устареет."""
     found = GIGAAM_RUSSIAN.newer_variants(
-        ["gigaam-v4-e2e-rnnt", "gigaam-v10-e2e-rnnt", "gigaam-v7-e2e-rnnt"]
+        ["gigaam-v5-e2e-rnnt", "gigaam-v10-e2e-rnnt", "gigaam-v7-e2e-rnnt"]
     )
-    assert found == ["gigaam-v10-e2e-rnnt", "gigaam-v7-e2e-rnnt", "gigaam-v4-e2e-rnnt"]
+    assert found == ["gigaam-v10-e2e-rnnt", "gigaam-v7-e2e-rnnt", "gigaam-v5-e2e-rnnt"]
 
 
 def test_newer_variants_without_version_in_name() -> None:
@@ -64,8 +64,8 @@ def test_newer_variants_survives_garbage() -> None:
 
 
 def test_newer_repos_compares_full_repository_name() -> None:
-    assert GIGAAM_RUSSIAN.newer_repos(["istupakov/gigaam-v4-onnx"]) == ["istupakov/gigaam-v4-onnx"]
-    assert GIGAAM_RUSSIAN.newer_repos(["someone-else/gigaam-v4-onnx"]) == []
+    assert GIGAAM_RUSSIAN.newer_repos(["istupakov/gigaam-v5-onnx"]) == ["istupakov/gigaam-v5-onnx"]
+    assert GIGAAM_RUSSIAN.newer_repos(["someone-else/gigaam-v5-onnx"]) == []
 
 
 def test_search_term_covers_neighbouring_versions() -> None:
@@ -74,10 +74,10 @@ def test_search_term_covers_neighbouring_versions() -> None:
 
 
 def test_age_and_staleness_use_shelf_life() -> None:
-    fresh = date(2026, 9, 6)
+    fresh = date(2026, 12, 4)
     assert GIGAAM_RUSSIAN.age_days(fresh) == 0
-    assert not GIGAAM_RUSSIAN.is_stale(date(2027, 3, 4))  # 179 дней
-    assert GIGAAM_RUSSIAN.is_stale(date(2027, 3, 6))  # 181 день
+    assert not GIGAAM_RUSSIAN.is_stale(date(2027, 6, 1))  # 179 дней
+    assert GIGAAM_RUSSIAN.is_stale(date(2027, 6, 3))  # 181 день
     # У VAD замера нет, и «устаревшим» он не становится никогда.
     assert SILERO_VAD.age_days(date(2030, 1, 1)) is None
     assert not SILERO_VAD.is_stale(date(2030, 1, 1))
@@ -85,25 +85,25 @@ def test_age_and_staleness_use_shelf_life() -> None:
 
 def test_staleness_warnings_silent_while_calibration_is_fresh(monkeypatch) -> None:
     monkeypatch.setattr(catalog, "known_asr_names", lambda: ())
-    assert staleness_warnings([GIGAAM_RUSSIAN.model], today=date(2026, 9, 16)) == []
+    assert staleness_warnings([GIGAAM_RUSSIAN.model], today=date(2026, 12, 16)) == []
 
 
 def test_staleness_warnings_report_oldest_measurement(monkeypatch) -> None:
     monkeypatch.setattr(catalog, "known_asr_names", lambda: ())
     warnings = staleness_warnings(
-        [GIGAAM_RUSSIAN.model, VOSK_RUSSIAN.model], today=date(2027, 6, 1)
+        [GIGAAM_RUSSIAN.model, VOSK_RUSSIAN.model], today=date(2027, 8, 1)
     )
     assert len(warnings) == 1
-    # Оба устарели, названо самое старое число дней — у GigaAM.
-    assert "268 дн." in warnings[0]
+    # Оба устарели, названо самое старое число дней — у Vosk (GigaAM — 240).
+    assert "323 дн." in warnings[0]
     assert GIGAAM_RUSSIAN.label in warnings[0] and VOSK_RUSSIAN.label in warnings[0]
 
 
 def test_staleness_warnings_notice_newer_model_in_library(monkeypatch) -> None:
-    monkeypatch.setattr(catalog, "known_asr_names", lambda: ("gigaam-v4-e2e-rnnt",))
-    warnings = staleness_warnings([GIGAAM_RUSSIAN.model], today=date(2026, 9, 16))
+    monkeypatch.setattr(catalog, "known_asr_names", lambda: ("gigaam-v5-e2e-rnnt",))
+    warnings = staleness_warnings([GIGAAM_RUSSIAN.model], today=date(2026, 12, 16))
     assert len(warnings) == 1
-    assert "gigaam-v4-e2e-rnnt" in warnings[0]
+    assert "gigaam-v5-e2e-rnnt" in warnings[0]
     assert "замера WER" in warnings[0]
 
 
@@ -118,7 +118,7 @@ def test_entry_for_model_respects_quantization() -> None:
 
 
 def test_cache_dir_matches_hugging_face_layout() -> None:
-    assert GIGAAM_RUSSIAN.cache_dir == "models--istupakov--gigaam-v3-onnx"
+    assert GIGAAM_RUSSIAN.cache_dir == "models--istupakov--gigaam-v4-onnx"
     # FluidAudio лежит не в кэше HF, а в Application Support.
     assert catalog.FLUIDAUDIO.cache_dir is None
 

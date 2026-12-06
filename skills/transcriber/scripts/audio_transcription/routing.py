@@ -71,7 +71,7 @@ def language_route(language: str) -> LanguageRoute:
         raise ValueError("Язык auto нужно сначала определить: маршрут строится по коду языка")
     if normalized == "ru":
         return LanguageRoute(
-            "ru-gigaam-v3e2e-whisper-turbo",
+            "ru-gigaam-v4e2e-whisper-turbo",
             "ru",
             GIGAAM_RUSSIAN,
             WHISPER_TURBO,

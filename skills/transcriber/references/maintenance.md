@@ -71,9 +71,19 @@
 ```bash
 cd skills/transcriber
 printf -- '-r requirements.txt\nmlx-audio>=0.5,<0.6 ; sys_platform == "darwin" and platform_machine == "arm64"\n' > lock.in
-uv pip compile lock.in --universal --python-version 3.10 --generate-hashes --no-header -o requirements.lock
+uv pip compile lock.in --universal --python-version 3.11 --generate-hashes --no-header -o requirements.lock
 rm lock.in
 ```
+
+**onnx-asr из колеса.** Поддержка GigaAM v4 есть в onnx-asr с коммита
+[`bfb74a8`](https://github.com/istupakov/onnx-asr/commit/bfb74a81f8c0e8d695f046ce5b6df40c619ef43d),
+а на PyPI на 2026-12-06 последняя версия — 0.12.0, без v4. Поэтому колесо,
+собранное из этого коммита (`python -m build --wheel`), лежит в
+`vendor/wheels/`, `requirements.txt` и lock ссылаются на него относительным
+путём, и pip запускается из папки скилла (так делают `setup.sh` и CI).
+Лицензия MIT — `third-party/onnx-asr/LICENSE`. Выйдет релиз с v4 —
+вернуть в `requirements.txt` диапазон с PyPI, пересобрать lock, удалить колесо
+и прогнать `pytest -m slow`.
 
 Существующий `requirements.lock` служит предпочтением: uv меняет только то, чего
 требует правка. Поднять всё до свежих версий — `--upgrade`, и это тот же

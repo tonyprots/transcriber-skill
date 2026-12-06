@@ -10,12 +10,12 @@ description: >-
   русский и английский — проверенными маршрутами.
 license: MIT
 compatibility: >-
-  Python 3.10+, ffmpeg; для ссылок — yt-dlp. Полный набор (Whisper Turbo MLX,
+  Python 3.11+, ffmpeg; для ссылок — yt-dlp. Полный набор (Whisper Turbo MLX,
   диаризация) — macOS Apple Silicon; на Linux и Intel Whisper работает на CPU,
   диаризация недоступна.
 metadata:
   author: Anton Protsenko (tonyprots.ru)
-  version: "0.25.0"
+  version: "0.26.0"
   homepage: https://github.com/tonyprots/transcriber-skill
 ---
 
@@ -73,7 +73,7 @@ JSON-результате есть `update_available`, вышла новая в�
 
 ## Выбрать режим
 
-- `max` (по умолчанию) — обе модели маршрута на каждом окне. Русский: GigaAM v3
+- `max` (по умолчанию) — обе модели маршрута на каждом окне. Русский: GigaAM v4
   E2E плюс проверяющий Whisper Turbo; английский: Whisper Turbo плюс Parakeet
   TDT 0.6B v3.
 - `fast` — основная модель плюс лёгкая проверяющая Vosk ru (только русский).

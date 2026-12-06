@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from .audio import SAMPLE_RATE, chunk_waveform
-from .catalog import FASTER_WHISPER_FALLBACK, WHISPER_TURBO
+from .catalog import FASTER_WHISPER_FALLBACK, WHISPER_TURBO, known_asr_names
 from .weights import Weights, resolved_in, weights_for
 from .models import AudioChunk, Hypothesis, Segment
 from .retry import recognize_with_retry
@@ -257,6 +257,15 @@ class GigaAMBackend:
             import onnx_asr
         except ImportError as exc:
             raise BackendMissing("Не установлен onnx-asr. Установите зависимости скилла.") from exc
+        known = known_asr_names()
+        if known and self.model_name not in known:
+            # Скилл обновили `git pull`, а окружение осталось старым: без этой
+            # проверки onnx-asr падает с ошибкой разбора имени, из которой
+            # не видно, что лечится повторной установкой.
+            raise BackendMissing(
+                f"Установленная onnx-asr не знает модель {self.model_name}. "
+                "Обновите зависимости скилла: bash scripts/setup.sh"
+            )
 
         started = time.monotonic()
         pinned = _PinnedLoad(self.model_name, self.quantization)

@@ -6,9 +6,9 @@ build-backend = "setuptools.build_meta"
 name = "transcriber"
 # Одна точка правды — audio_transcription.__version__; сверяет
 # tests/test_docs_consistency.py.
-version = "0.25.0"
+version = "0.26.0"
 description = "Локальная расшифровка аудио с независимой сверкой двух ASR и диаризацией"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dynamic = ["dependencies", "optional-dependencies"]
 
 [tool.setuptools.dynamic]
@@ -28,7 +28,7 @@ markers = [
 [tool.ruff]
 # Нижняя поддерживаемая версия: f-строка с вложенными кавычками того же вида
 # валидна только с 3.12 и однажды уже сломала glossary_candidates.py на 3.10.
-target-version = "py310"
+target-version = "py311"
 line-length = 120
 
 [tool.ruff.lint]

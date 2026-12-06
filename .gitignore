@@ -28,6 +28,8 @@ experiments/*
 !experiments/public-benchmark/
 !experiments/english-bakeoff/
 !experiments/youtube-benchmark/
+!experiments/gigaam-v4-public/
+experiments/gigaam-v4-public/results/*.jsonl
 experiments/*/*.log
 experiments/youtube-benchmark/results*.json
 /scripts/

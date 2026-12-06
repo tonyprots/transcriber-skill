@@ -143,16 +143,19 @@ SILERO_VAD = ModelEntry(
 
 GIGAAM_RUSSIAN = ModelEntry(
     key="gigaam-ru",
-    label="GigaAM v3 E2E RNNT",
+    label="GigaAM v4 E2E RNNT",
     role="основная ASR для русского",
     family="gigaam",
-    model="gigaam-v3-e2e-rnnt",
-    repo="istupakov/gigaam-v3-onnx",
-    revision="322c3b29492673eb7d0b434bfa9dfb8653e34d02",
+    model="gigaam-v4-e2e-rnnt",
+    repo="istupakov/gigaam-v4-onnx",
+    revision="a1aca9f54f4e6bb5703836d8978548e2fdab1583",
     download_gb=0.9,
-    upstream="GigaAM v3 — Сбер (SberDevices); ONNX-конвертация Ильи Ступакова (istupakov)",
-    calibrated=LAST_CALIBRATION,
-    calibration_note="WER 6,8% на десяти личных русских голосовых",
+    upstream="GigaAM v4 — Сбер (SberDevices); ONNX-конвертация Ильи Ступакова (istupakov)",
+    calibrated=date(2026, 12, 4),
+    calibration_note=(
+        "на открытых наборах ошибается на 23–36% реже GigaAM v3 E2E "
+        "(Golos Crowd 4,5% против 6,9%, Russian LibriSpeech 3,8% против 6,0%)"
+    ),
 )
 
 GIGAAM_MULTILINGUAL_FAST = ModelEntry(

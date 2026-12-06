@@ -30,7 +30,11 @@ if [ -z "$PYTHON" ]; then
   done
 fi
 if [ -z "$PYTHON" ]; then
-  echo "Не найден python3 (нужен 3.10+)" >&2
+  echo "Не найден python3 (нужен 3.11+)" >&2
+  exit 1
+fi
+if ! "$PYTHON" -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then
+  echo "Нужен Python 3.11+, а $PYTHON — $("$PYTHON" --version 2>&1). Укажите другой: bash scripts/setup.sh --python python3.12" >&2
   exit 1
 fi
 
@@ -63,6 +67,10 @@ if [ ! -x "$VENV/bin/python" ]; then
 fi
 
 "$VENV/bin/python" -m pip install --quiet --upgrade pip
+# onnx-asr с GigaAM v4 ещё не выпущен на PyPI: колесо, собранное из
+# закреплённого коммита, лежит в vendor/wheels, а lock ссылается на него
+# относительным путём — pip запускаем из папки скилла.
+cd "$SKILL_DIR"
 # Точные версии с хешами — те, на которых проходят тесты релиза. mlx-audio в
 # lock-файле помечен маркером Apple Silicon и на других машинах не ставится.
 # Не встали — останавливаемся: обычная установка должна давать именно

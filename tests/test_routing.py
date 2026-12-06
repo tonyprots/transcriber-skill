@@ -6,7 +6,7 @@ from audio_transcription.routing import diarization_backend, language_route
 def test_russian_route_preserves_existing_primary() -> None:
     route = language_route("ru-RU")
     assert route.primary.family == "gigaam"
-    assert route.primary.model == "gigaam-v3-e2e-rnnt"
+    assert route.primary.model == "gigaam-v4-e2e-rnnt"
     assert route.verifier is not None
     assert route.verifier.family == "whisper"
     assert route.locally_calibrated is True
