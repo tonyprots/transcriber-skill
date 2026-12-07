@@ -38,7 +38,6 @@ from audio_transcription.fillers import strip_fillers  # noqa: E402
 from audio_transcription.models import AudioChunk  # noqa: E402
 from audio_transcription.reconcile import normalize_text  # noqa: E402
 
-STRIDE = 10_000.0  # окна разных файлов разводятся по времени, чтобы не слиплись
 DIGIT = re.compile(r"\d")
 csv.field_size_limit(10**7)
 
@@ -132,6 +131,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--data", type=Path, default=Path.home() / ".cache/transcriber-eval")
     parser.add_argument("--limit", type=int)
     parser.add_argument("--seed", type=int, default=7)
+    parser.add_argument("--model", default="gigaam-v4-e2e-rnnt", help="ключ основной модели GigaAM")
     parser.add_argument("--output", type=Path, default=Path(__file__).parent / "results")
     args = parser.parse_args(argv)
 
@@ -147,9 +147,10 @@ def main(argv: list[str] | None = None) -> int:
     for index, item in enumerate(items):
         item_dir = work / "windows" / item["id"]
         prepared, _ = prepare_audio(item["audio"], item_dir)
-        for chunk in split_speech_windows(prepared, item_dir, offline=True):
-            start = index * STRIDE + chunk.start
-            chunks.append(AudioChunk(len(chunks), chunk.path, start, start + chunk.duration))
+        for chunk in split_speech_windows(prepared, offline=True):
+            # Окно читается из общего WAV по своему времени, поэтому время не трогаем,
+            # а номер фразы несём в поле говорящего: бэкенды переносят его в сегмент.
+            chunks.append(AudioChunk(len(chunks), chunk.path, chunk.start, chunk.end, (str(index),)))
             owner.append(index)
     print(f"окон: {len(chunks)}", file=sys.stderr)
 
@@ -159,14 +160,14 @@ def main(argv: list[str] | None = None) -> int:
 
     hypotheses = {}
     for label, backend in (
-        ("gigaam", GigaAMBackend("gigaam-v3-e2e-rnnt", offline=True)),
+        ("gigaam", GigaAMBackend(args.model, offline=True)),
         ("whisper", MLXWhisperBackend(offline=True)),
     ):
         print(f"{label}…", file=sys.stderr)
         hypothesis = backend.transcribe_chunks(chunks, "ru", progress=progress)
         texts: dict[int, list[tuple[float, str]]] = {}
         for segment in hypothesis.segments:
-            texts.setdefault(int(segment.start // STRIDE), []).append((segment.start, segment.text))
+            texts.setdefault(int(segment.speakers[0]), []).append((segment.start, segment.text))
         hypotheses[label] = {k: " ".join(t for _, t in sorted(v)) for k, v in texts.items()}
 
     rows = []

@@ -1,0 +1,65 @@
+[
+ {
+  "label": "1 голос, ru",
+  "file": "ru-RvCOu0RKt48.wav",
+  "mode": "fast",
+  "audio_seconds": 300.4,
+  "seconds": 21.8,
+  "early_seconds": null,
+  "rtf": 0.07
+ },
+ {
+  "label": "1 голос, ru",
+  "file": "ru-RvCOu0RKt48.wav",
+  "mode": "max",
+  "audio_seconds": 300.4,
+  "seconds": 75.3,
+  "early_seconds": null,
+  "rtf": 0.25
+ },
+ {
+  "label": "1 голос, ru, --early-text",
+  "file": "ru-RvCOu0RKt48.wav",
+  "mode": "max",
+  "audio_seconds": 300.4,
+  "seconds": 76.6,
+  "early_seconds": 15.9,
+  "rtf": 0.25
+ },
+ {
+  "label": "1 голос, ru, --diarize",
+  "file": "ru-RvCOu0RKt48.wav",
+  "mode": "max",
+  "audio_seconds": 300.4,
+  "seconds": 75.9,
+  "early_seconds": null,
+  "rtf": 0.25
+ },
+ {
+  "label": "2 голоса, ru, --diarize",
+  "file": "audio.wav",
+  "mode": "max",
+  "audio_seconds": 264.4,
+  "seconds": 69.7,
+  "early_seconds": null,
+  "rtf": 0.26
+ },
+ {
+  "label": "2 голоса, ru, --diarize",
+  "file": "dialogs-3.wav",
+  "mode": "max",
+  "audio_seconds": 800.6,
+  "seconds": 187.2,
+  "early_seconds": null,
+  "rtf": 0.23
+ },
+ {
+  "label": "1 голос, en",
+  "file": "en-R1vskiVDwl4.wav",
+  "mode": "max",
+  "audio_seconds": 301.0,
+  "seconds": 93.0,
+  "early_seconds": null,
+  "rtf": 0.31
+ }
+]

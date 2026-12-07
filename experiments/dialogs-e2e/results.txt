@@ -1,0 +1,18 @@
+max: cpWER 45.4%, WER 3.2%, DER 20.0%, число голосов верно 4/8, слов 4559
+  masha_dima_part3: cpWER 6.5%, WER 6.5%, DER 0.9%, голосов 2, 4.4 мин
+  masha_dima_part4: cpWER 5.5%, WER 3.1%, DER 2.4%, голосов 2, 4.4 мин
+  masha_dima_part6: cpWER 3.7%, WER 2.7%, DER 1.0%, голосов 2, 4.5 мин
+  masha_dima_part7: cpWER 5.8%, WER 4.3%, DER 1.2%, голосов 2, 4.3 мин
+  masha_sveta_part2: cpWER 70.7%, WER 1.6%, DER 33.7%, голосов 1, 4.6 мин
+  masha_sveta_part4: cpWER 99.4%, WER 3.2%, DER 48.5%, голосов 1, 4.4 мин
+  masha_sveta_part7: cpWER 59.8%, WER 3.5%, DER 25.6%, голосов 1, 4.4 мин
+  masha_sveta_part8: cpWER 100.2%, WER 1.1%, DER 48.7%, голосов 1, 4.5 мин
+max-e2: cpWER 45.1%, WER 3.2%, DER 19.8%, число голосов верно 5/8, слов 4559
+  masha_dima_part3: cpWER 6.5%, WER 6.5%, DER 0.9%, голосов 2, 4.4 мин
+  masha_dima_part4: cpWER 5.5%, WER 3.1%, DER 2.4%, голосов 2, 4.4 мин
+  masha_dima_part6: cpWER 3.7%, WER 2.7%, DER 1.0%, голосов 2, 4.5 мин
+  masha_dima_part7: cpWER 5.8%, WER 4.3%, DER 1.2%, голосов 2, 4.3 мин
+  masha_sveta_part2: cpWER 70.7%, WER 1.6%, DER 33.7%, голосов 1, 4.6 мин
+  masha_sveta_part4: cpWER 99.4%, WER 3.2%, DER 48.5%, голосов 1, 4.4 мин
+  masha_sveta_part7: cpWER 59.8%, WER 3.5%, DER 25.6%, голосов 1, 4.4 мин
+  masha_sveta_part8: cpWER 97.6%, WER 1.1%, DER 47.4%, голосов 2, 4.5 мин

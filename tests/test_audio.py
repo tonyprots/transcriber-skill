@@ -148,6 +148,47 @@ def test_add_quiet_onsets_ignores_breath_and_adds_missed_speech() -> None:
     ]
 
 
+def test_add_quiet_onsets_glues_short_tail_to_neighbour() -> None:
+    # Выдох через 0,2 с после фразы: отдельным окном GigaAM v4 дописывает
+    # на нём слово, поэтому он продлевает окно. Дальше 0,5 с — отдельное окно.
+    windows = [(16_000, 64_000), (200_000, 240_000)]
+    sensitive = [(67_200, 75_000), (130_000, 140_000)]
+    assert audio.add_quiet_onsets(windows, sensitive, 500_000, sample_rate=16_000) == [
+        (16_000, 78_200),
+        (126_800, 143_200),
+        (200_000, 240_000),
+    ]
+
+
+def test_add_quiet_onsets_glues_quiet_onset_to_next_window() -> None:
+    windows = [(100_000, 140_000)]
+    sensitive = [(92_000, 96_000)]
+    assert audio.add_quiet_onsets(windows, sensitive, 500_000, sample_rate=16_000) == [(88_800, 140_000)]
+
+
+def test_add_quiet_onsets_glue_respects_window_limit_and_neighbour() -> None:
+    # Окно уже 20 с — обрывок остаётся отдельным. Второй обрывок ближе к
+    # следующему окну (запасом заходит на него) — продлевает его назад, не
+    # заходя в предыдущее.
+    windows = [(0, 320_000), (400_000, 440_000), (452_000, 480_000)]
+    sensitive = [(324_000, 330_000), (444_000, 451_000)]
+    assert audio.add_quiet_onsets(windows, sensitive, 500_000, sample_rate=16_000) == [
+        (0, 320_000),
+        (320_800, 333_200),
+        (400_000, 440_000),
+        (440_800, 480_000),
+    ]
+
+
+def test_add_quiet_onsets_glues_to_nearest_window_when_packing() -> None:
+    # С упаковкой зазор не ограничен: обрывок идёт к ближайшему окну.
+    windows = [(16_000, 64_000), (200_000, 240_000)]
+    sensitive = [(150_000, 160_000)]
+    assert audio.add_quiet_onsets(
+        windows, sensitive, 500_000, sample_rate=16_000, merge_gap_seconds=20.0
+    ) == [(16_000, 64_000), (146_800, 240_000)]
+
+
 def test_add_quiet_onsets_keeps_loud_speech_as_is() -> None:
     windows = [(16_000, 48_000), (64_000, 96_000)]
     sensitive = [(19_200, 44_800), (67_200, 92_800)]

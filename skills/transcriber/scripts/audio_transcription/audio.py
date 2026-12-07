@@ -215,6 +215,14 @@ SENSITIVE_THRESHOLD = 0.2
 SENSITIVE_EXIT_THRESHOLD = 0.35
 MIN_ONSET_GAIN_SECONDS = 0.5
 MAX_ONSET_SHIFT_SECONDS = 4.0
+# Речь вне окон приклеивается к соседнему окну, а не становится отдельным.
+# Отдельное окно в полсекунды — обычно выдох или щелчок после фразы, и
+# GigaAM v4 на нём придумывает слово («Okay», «Да», «Слышал»): 14 фраз из
+# 1575 на CV и FLEURS (`experiments/public-benchmark`, 2026-12-06). Обрывки
+# стоят в 0,5–1,4 с от фразы, поэтому с упаковкой правило то же, что у неё:
+# любой зазор, лишь бы окно уложилось в лимит. Без упаковки (диаризация) —
+# только вплотную, до 0,5 с.
+ORPHAN_MERGE_GAP_SECONDS = 0.5
 
 
 def add_quiet_onsets(
@@ -226,6 +234,8 @@ def add_quiet_onsets(
     pad_seconds: float = 0.2,
     min_gain_seconds: float = MIN_ONSET_GAIN_SECONDS,
     max_shift_seconds: float = MAX_ONSET_SHIFT_SECONDS,
+    merge_gap_seconds: float = ORPHAN_MERGE_GAP_SECONDS,
+    max_seconds: float = 20.0,
 ) -> list[tuple[int, int]]:
     """Достраивает готовые окна интервалами чувствительного прохода VAD.
 
@@ -233,7 +243,9 @@ def add_quiet_onsets(
     раньше хотя бы на `min_gain_seconds`: меньший сдвиг — вдох перед фразой,
     и на громкой речи он только менял бы текст на стыках. Сдвиг не заходит в
     предыдущее окно и не превышает `max_shift_seconds`. Речь, которой нет ни в
-    одном окне, добавляется отдельным окном с обычным запасом.
+    одном окне, приклеивается к соседнему окну, если зазор не больше
+    `merge_gap_seconds` и окно не выходит за `max_seconds`; иначе добавляется
+    отдельным окном с обычным запасом.
     """
     pad = round(pad_seconds * sample_rate)
     shift = round(max_shift_seconds * sample_rate)
@@ -251,9 +263,36 @@ def add_quiet_onsets(
             start = max(onset, start - shift, previous_end)
         result.append((start, end))
         previous_end = end
-    for start, end in sensitive:
-        if not any(s < end and start < e for s, e in result):
-            result.append((max(0, start - pad), min(waveform_samples, end + pad)))
+    merge_gap = round(merge_gap_seconds * sample_rate)
+    limit = round(max_seconds * sample_rate)
+    for start, end in sorted(sensitive):
+        if any(s < end and start < e for s, e in result):
+            continue
+        orphan = (max(0, start - pad), min(waveform_samples, end + pad))
+        result.sort()
+        before = max((i for i, (_, e) in enumerate(result) if e <= start), default=None)
+        after = min((i for i, (s, _) in enumerate(result) if s >= end), default=None)
+        # К ближайшему соседу, в которого обрывок помещается; продлённое окно
+        # не заходит в соседнее с другой стороны.
+        options = []
+        if before is not None:
+            gap = orphan[0] - result[before][1]
+            if gap <= merge_gap and orphan[1] - result[before][0] <= limit:
+                options.append((gap, before))
+        if after is not None:
+            gap = result[after][0] - orphan[1]
+            if gap <= merge_gap and result[after][1] - orphan[0] <= limit:
+                options.append((gap, after))
+        if not options:
+            result.append(orphan)
+            continue
+        _, index = min(options)
+        if index == before:
+            ceiling = result[after][0] if after is not None else waveform_samples
+            result[before] = (result[before][0], min(orphan[1], ceiling))
+        else:
+            floor = result[before][1] if before is not None else 0
+            result[after] = (max(orphan[0], floor), result[after][1])
     return sorted(result)
 
 
@@ -442,6 +481,8 @@ def split_speech_windows(
         speech(SENSITIVE_THRESHOLD, SENSITIVE_EXIT_THRESHOLD),
         int(lengths[0]),
         pad_seconds=pad_seconds if pack else 0.0,
+        merge_gap_seconds=max_seconds if pack else ORPHAN_MERGE_GAP_SECONDS,
+        max_seconds=max_seconds,
     )
     spans = lead_quiet_windows(spans, waveforms[0])
     return [
