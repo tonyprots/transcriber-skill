@@ -50,6 +50,7 @@ from typing import Any
 
 import yaml
 
+from .common_words import is_common_word
 from .glossary import GlossaryEntry, parse_entries
 from .mining import collect_candidates
 from .phonetic import phonetic_similarity
@@ -330,6 +331,8 @@ def _alias_problem(
         return "слишком короткий вариант"
     if language != STORE_BASE_LANGUAGE and alias == alias.lower():
         return "модель записала вариант обычным словом"
+    if is_common_word(alias) and alias.casefold() != canonical.casefold():
+        return "обычное слово языка: замена тронет его везде"
     if normalize_text(alias) in blocked:
         return "встречается как обычное слово"
     score = phonetic_similarity(alias, canonical)
@@ -392,7 +395,9 @@ def _promotable(
         plain = [alias for alias in aliases if alias == alias.lower()]
         if plain:
             return False, f"модель записала вариант обычным словом: {', '.join(plain)}"
-    collisions = [alias for alias in aliases if normalize_text(alias) in blocked]
+    collisions = [
+        alias for alias in aliases if normalize_text(alias) in blocked or is_common_word(alias)
+    ]
     if collisions or learned.get("seen_as_word"):
         # Слово встретилось там, где обе модели согласны, — значит это обычное
         # слово языка, а не ослышка. Замена «трек» → «Трекер» испортила бы

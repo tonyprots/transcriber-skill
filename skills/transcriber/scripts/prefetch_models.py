@@ -4,7 +4,8 @@
 Запуск: <python из .venv> scripts/prefetch_models.py [ru|en|all] [--diarize]
 
 ru  — Silero VAD, GigaAM v4 E2E, Vosk ru, Whisper Turbo;
-en  — Silero VAD, Whisper Turbo, Parakeet TDT 0.6B v3;
+en  — Silero VAD, Whisper Turbo, Parakeet TDT 0.6B v3. Этого же набора хватает
+      для cs, de, es, fr, hr, it, nl, pl, ro и sk;
 all — всё вместе. --diarize добавляет CoreML-модели FluidAudio (только Apple Silicon).
 На Linux и Intel вместо Whisper MLX скачивается faster-whisper medium.
 Повторный запуск ничего не качает: всё уже в ~/.cache/huggingface.
@@ -28,12 +29,12 @@ from audio_transcription.fluid_models import ensure as ensure_fluid_models, ensu
 from audio_transcription.catalog import (  # noqa: E402
     FASTER_WHISPER_FALLBACK,
     GIGAAM_RUSSIAN,
-    PARAKEET_ENGLISH,
     SILERO_VAD,
     FLUIDAUDIO,
     VOSK_RUSSIAN,
     WHISPER_TURBO,
     format_gb,
+    parakeet_entry,
     route_download_gb,
 )
 
@@ -91,7 +92,8 @@ def main(argv: list[str] | None = None) -> int:
     whisper = WHISPER_TURBO if _apple() else FASTER_WHISPER_FALLBACK
     steps.append((_label(whisper), pinned(whisper)))
     if args.route in ("en", "all"):
-        steps.append((_label(PARAKEET_ENGLISH), pinned(PARAKEET_ENGLISH)))
+        parakeet = parakeet_entry()
+        steps.append((_label(parakeet), pinned(parakeet)))
     if args.diarize:
         if _apple():
             steps.append(("fluidaudiocli (около 20 МБ)", ensure_binary))

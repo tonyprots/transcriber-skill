@@ -9,3 +9,14 @@
 
 Обе модели на них не ошибаются (`experiments/public-benchmark`), поэтому
 тест проверяет путь целиком, а не качество.
+
+Одна фраза из FLEURS (en_us, test, предложение 1940), Google, лицензия
+CC BY 4.0, перекодирована из WAV в MP3:
+
+- `fleurs_en_5910253289107526048.mp3` — «All things considered, we should not
+  be surprised if our own ancestors solved their "protein problem" in somewhat
+  the same way that chimps on the savanna do today.»
+
+На ней проверяются английский маршрут и Parakeet в роли основной модели
+(языки `PARAKEET_LANGUAGES`): язык речи Parakeet определяет сам, поэтому
+отдельная немецкая запись для проверки пути не нужна.

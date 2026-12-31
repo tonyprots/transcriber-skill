@@ -28,12 +28,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from audio_transcription.catalog import (  # noqa: E402
     CALIBRATION_SHELF_LIFE_DAYS,
     CATALOG,
+    PARAKEET,
     bundled_binary_problem,
     fluidaudio_binary_path,
     format_gb,
     hf_cache_dir,
     known_asr_names,
     expected_revision,
+    parakeet_entry,
     route_download_gb,
     search_term,
     unpinned,
@@ -74,6 +76,10 @@ def check_catalog(today: date | None = None) -> list[dict]:
     fluid_ready = fluid_models.ready()
     rows = []
     for entry in CATALOG:
+        if entry is PARAKEET:
+            # Прежние полные веса годятся вместо int8: показываем то, что
+            # возьмёт прогон.
+            entry = parakeet_entry(hub)
         cache_dir = entry.cache_dir
         if cache_dir and entry.revision:
             # Скачанным считается закреплённый снапшот: свежий main рядом с ним

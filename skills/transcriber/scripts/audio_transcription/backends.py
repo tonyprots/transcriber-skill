@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 import threading
 import time
 from importlib import import_module
@@ -221,6 +222,19 @@ def _segments(items: Iterable[Any]) -> list[Segment]:
     return result
 
 
+_UNKNOWN_TOKEN = re.compile(r"\s*<unk>")
+_TAIL_X = re.compile(r"(?<=[^\W\d_][.!?…])x$")
+
+
+def clean_onnx_text(text: Any) -> str:
+    """Текст окна без служебного `<unk>` и лишней «x» после последней точки.
+
+    И то и другое Parakeet изредка приписывает к распознанному («fertig.x»).
+    «Версия 2.x» остаётся: перед точкой там цифра, а не буква.
+    """
+    return _TAIL_X.sub("", _UNKNOWN_TOKEN.sub("", str(text)).strip())
+
+
 class GigaAMBackend:
     def __init__(
         self,
@@ -288,9 +302,9 @@ class GigaAMBackend:
                 result = recognize_with_retry(
                     chunk,
                     lambda part: {
-                        "text": str(
+                        "text": clean_onnx_text(
                             model.recognize(chunk_waveform(part), sample_rate=SAMPLE_RATE)
-                        ).strip()
+                        )
                     },
                 )
                 text = str(result["text"])

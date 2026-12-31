@@ -27,6 +27,7 @@ experiments/*
 !experiments/review-queue-eval/
 !experiments/public-benchmark/
 !experiments/english-bakeoff/
+!experiments/european-languages/
 !experiments/youtube-benchmark/
 !experiments/gigaam-v4-public/
 !experiments/dialogs-e2e/

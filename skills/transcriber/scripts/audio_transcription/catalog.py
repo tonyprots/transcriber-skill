@@ -17,7 +17,7 @@ import os
 import re
 import shutil
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 
@@ -177,23 +177,42 @@ GIGAAM_MULTILINGUAL_FAST = ModelEntry(
     ),
 )
 
-PARAKEET_ENGLISH = ModelEntry(
-    key="parakeet-en",
+PARAKEET = ModelEntry(
+    key="parakeet",
     label="Parakeet TDT 0.6B v3",
-    role="независимая проверка для английского",
+    role="основная ASR для языков `PARAKEET_LANGUAGES`, независимая проверка для английского",
     family="onnx",
     model="nemo-parakeet-tdt-0.6b-v3",
+    quantization="int8",
     repo="istupakov/parakeet-tdt-0.6b-v3-onnx",
-    revision="8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce",
-    download_gb=2.4,
+    revision="14bad591109f9512ad41f964d38c55b3c5d4a67e",
+    download_gb=0.66,
     upstream="Parakeet TDT 0.6B v3 — NVIDIA NeMo; ONNX-конвертация Ильи Ступакова (istupakov)",
-    calibrated=date(2026, 9, 20),
+    calibrated=date(2026, 12, 28),
     calibration_note=(
-        "WER 18,2% на английском bake-off против 18,5% у основной — вровень; "
-        "трансдьюсер против attention encoder-decoder у Whisper, поэтому "
-        "ошибки независимы"
+        "на VoxPopuli ошибается реже Whisper Turbo (немецкий 8,2% против 9,9%, "
+        "испанский 5,8% против 9,1%); int8 и полные веса почти вровень. Для английского — "
+        "трансдьюсер против attention encoder-decoder у Whisper, поэтому ошибки независимы"
     ),
 )
+
+# Полные веса, которые скилл ставил до 0.27. Этой ревизии на Hugging Face больше
+# нет, новым установкам хватает int8, поэтому в `CATALOG` она не входит. Но у кого
+# уже стоит, тому новая загрузка не нужна: качество не хуже (`parakeet_entry`).
+PARAKEET_FULL = replace(
+    PARAKEET,
+    key="parakeet-full",
+    role="прежняя сборка той же модели, только если уже скачана",
+    quantization=None,
+    revision="8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce",
+    download_gb=2.4,
+)
+
+# Языки, где Parakeet на VoxPopuli ошибается реже Whisper Turbo и разница
+# значима: 95-процентный интервал целиком ниже нуля
+# (experiments/european-languages). Венгерский и украинский вышли вничью,
+# финский не лучше — они остались на Whisper.
+PARAKEET_LANGUAGES = frozenset({"cs", "de", "es", "fr", "hr", "it", "nl", "pl", "ro", "sk"})
 
 CANARY_ENGLISH = ModelEntry(
     key="canary-en",
@@ -299,7 +318,7 @@ CATALOG: tuple[ModelEntry, ...] = (
     GIGAAM_RUSSIAN,
     WHISPER_TURBO,
     GIGAAM_MULTILINGUAL_FAST,
-    PARAKEET_ENGLISH,
+    PARAKEET,
     CANARY_ENGLISH,
     VOSK_RUSSIAN,
     FASTER_WHISPER_FALLBACK,
@@ -311,10 +330,32 @@ BY_KEY: dict[str, ModelEntry] = {entry.key: entry for entry in CATALOG}
 
 
 def entry_for_model(model: str, quantization: str | None = None) -> ModelEntry | None:
-    for entry in CATALOG:
+    for entry in (*CATALOG, PARAKEET_FULL):
         if entry.model == model and entry.quantization == quantization:
             return entry
     return None
+
+
+def _entry_named(model: str) -> ModelEntry | None:
+    """Запись каталога по одному имени: манифест и сроки замера квантизацию не знают."""
+    return next((entry for entry in CATALOG if entry.model == model), None)
+
+
+def parakeet_ready(entry: ModelEntry, cache: Path | None = None) -> bool:
+    """Скачана ли закреплённая ревизия вместе с нужными весами.
+
+    Папки ревизии мало: в репозитории лежат и полные веса, и int8.
+    """
+    snapshot = (cache or hf_cache_dir()) / str(entry.cache_dir) / "snapshots" / str(entry.revision)
+    suffix = f".{entry.quantization}.onnx" if entry.quantization else ".onnx"
+    return all((snapshot / f"{part}-model{suffix}").is_file() for part in ("encoder", "decoder_joint"))
+
+
+def parakeet_entry(cache: Path | None = None) -> ModelEntry:
+    """Сборка Parakeet для прогона: int8, а если скачаны только прежние полные веса — они."""
+    if not parakeet_ready(PARAKEET, cache) and parakeet_ready(PARAKEET_FULL, cache):
+        return PARAKEET_FULL
+    return PARAKEET
 
 
 def route_entries(route: str, *, apple: bool = True, diarize: bool = False) -> tuple[ModelEntry, ...]:
@@ -330,7 +371,7 @@ def route_entries(route: str, *, apple: bool = True, diarize: bool = False) -> t
         entries += [GIGAAM_RUSSIAN, VOSK_RUSSIAN]
     entries.append(WHISPER_TURBO if apple else FASTER_WHISPER_FALLBACK)
     if route in ("en", "all"):
-        entries.append(PARAKEET_ENGLISH)
+        entries.append(PARAKEET)
     if diarize and apple:
         entries.append(FLUIDAUDIO)
     return tuple(entries)
@@ -548,7 +589,7 @@ def revisions_for_models(models: Iterable[str], cache: Path | None = None) -> di
     """{идентификатор модели: ревизия} для моделей, занятых в прогоне."""
     found: dict[str, str | None] = {}
     for model in models:
-        entry = entry_for_model(model)
+        entry = _entry_named(model)
         if entry is not None:
             found[model] = expected_revision(entry, cache)
     return found
@@ -562,7 +603,7 @@ def staleness_warnings(models: Iterable[str], today: date | None = None) -> list
     картину, включая хаб, по-прежнему даёт `doctor.py --check-updates`.
     """
     today = today or date.today()
-    entries = [entry for entry in (entry_for_model(model) for model in models) if entry]
+    entries = [entry for entry in (_entry_named(model) for model in models) if entry]
     warnings: list[str] = []
 
     stale = [entry for entry in entries if entry.is_stale(today)]

@@ -583,3 +583,16 @@ def test_held_alias_does_not_return_with_the_next_reinforcement(tmp_path: Path) 
     segments, _ = apply_glossary([Segment(0, 1, "Уголовный кодекс РФ запрещает это")], entries_of(document))
     assert segments[0].text == "Уголовный кодекс РФ запрещает это"
     assert entries[0].auto_apply is True and entries[0].aliases == ("кодэкс",)
+
+
+def test_ordinary_word_never_becomes_a_silent_replacement(tmp_path: Path) -> None:
+    """Созвучное обычное слово подсвечивается, но само в замену не попадает.
+
+    Признак «встречалось вне спора» его пропускает, пока слово сказано только
+    в спорных местах, поэтому частые слова названы списком.
+    """
+    store = tmp_path / "glossary.yaml"
+    for source in ("rec1", "rec2", "rec3", "rec4"):
+        entries, _ = update_from_run(store, _run("команда", "Komanda"), source=source)
+    assert not entries[0].auto_apply
+    assert "обычное слово" in load_document(store)["entries"][0]["learned"]["held_back"]

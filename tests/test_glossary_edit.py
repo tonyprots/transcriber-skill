@@ -114,6 +114,7 @@ def test_guard_catches_human_mistakes() -> None:
     assert "перепутаны" in remember_problem(empty, "Claude", "клод")
     assert "короткий" in remember_problem(empty, "сео", "SEO")
     assert "звучит не как" in remember_problem(empty, "стакан", "GPT")
+    assert "обычное слово" in remember_problem(empty, "команда", "Komanda")
     assert remember_problem(empty, "клод", "Claude") is None
     assert remember_problem(empty, "страцессия", "стратсессия") is None
     assert remember_problem(empty, None, "Битрикс24") is None

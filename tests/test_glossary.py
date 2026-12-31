@@ -3,6 +3,7 @@ from pathlib import Path
 from audio_transcription.glossary import (
     GlossaryEntry,
     apply_glossary,
+    common_word_aliases,
     load_glossary,
     suggest_glossary_matches,
 )
@@ -58,3 +59,35 @@ def test_example_glossary_does_not_rewrite_ordinary_words() -> None:
     assert apply_glossary(phrase, entries)[0][0].text == phrase[0].text
     # Сама запись работает: настоящая ослышка по-прежнему заменяется.
     assert apply_glossary([Segment(0, 1, "на страцессии")], entries)[0][0].text == "на стратсессии"
+
+
+def _replace(text: str, *entries: GlossaryEntry) -> tuple[str, list[tuple[str, str]]]:
+    segments, audit = apply_glossary([Segment(0, 1, text)], list(entries))
+    return segments[0].text, [(item.before, item.after) for item in audit]
+
+
+def test_tail_of_the_term_already_in_text_is_not_doubled() -> None:
+    """«Ромашка 24» → «Ромашка24», а не «Ромашка24 24»."""
+    entry = GlossaryEntry("Ромашка24", ("romashka", "ромашка", "ромашки"), auto_apply=True)
+    assert _replace("у Romashka 24 и Ромашка-24, а у ромашки свой", entry)[0] == (
+        "у Ромашка24 и Ромашка24, а у Ромашка24 свой"
+    )
+    assert _replace("ромашка 240 рублей", entry)[0] == "Ромашка24 240 рублей"
+    sphere = GlossaryEntry("Сфера 360", ("сфера",), auto_apply=True)
+    assert _replace("в сфера 360 всё есть", sphere) == ("в Сфера 360 всё есть", [("сфера 360", "Сфера 360")])
+
+
+def test_tail_belonging_to_the_next_replacement_is_left_to_it() -> None:
+    first = GlossaryEntry("Альфа Бета", ("альфа",), auto_apply=True)
+    second = GlossaryEntry("Бета-2", ("бета",), auto_apply=True)
+    assert _replace("альфа бета тут", first, second)[0] == "Альфа Бета Бета-2 тут"
+
+
+def test_common_word_aliases_are_reported() -> None:
+    entries = [
+        GlossaryEntry("Claude", ("клод", "код"), auto_apply=True),
+        GlossaryEntry("End", ("and",), auto_apply=False),
+        GlossaryEntry("Код", ("код",), auto_apply=True),
+        GlossaryEntry("Claude Code", ("клод код",), auto_apply=True),
+    ]
+    assert common_word_aliases(entries) == [("код", "Claude")]

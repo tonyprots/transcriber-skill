@@ -8,6 +8,7 @@ from typing import Any
 
 import yaml
 
+from .common_words import is_common_word
 from .fillers import strip_fillers
 from .models import Correction, ReviewItem, Segment
 from .phonetic import phonetic_similarity
@@ -129,6 +130,37 @@ def _phonetically_comparable(term: str) -> bool:
     return sum(1 for char in term if char.isalpha()) >= MIN_PHONETIC_LETTERS
 
 
+def common_word_aliases(entries: list[GlossaryEntry]) -> list[tuple[str, str]]:
+    """Автозамены, вариант которых — обычное слово языка: (вариант, канон).
+
+    Свой словарь скилл от таких пар бережёт сам (`glossary_store`), а
+    выверенный `--glossary` только читает: решает человек, но узнать о такой
+    паре он должен до того, как она перепишет «вайб-код» в «вайб-Claude».
+    """
+    return [
+        (alias, entry.canonical)
+        for entry in entries
+        if entry.auto_apply
+        for alias in entry.aliases
+        if is_common_word(alias) and alias.casefold() != entry.canonical.casefold()
+    ]
+
+
+_CANONICAL_TAIL = re.compile(r"(?<=[^\W\d_])\d+$|(?<=[\s-])[^\W_]+$")
+
+
+def _absorb_tail(text: str, end: int, canonical: str, before: str) -> int:
+    """Конец замены вместе с хвостом канона, который уже стоит в тексте.
+
+    «Ромашка 24» при записи «ромашка → Ромашка24» становилась «Ромашка24 24».
+    """
+    match = _CANONICAL_TAIL.search(canonical)
+    if match is None or before.casefold().endswith(match.group().casefold()):
+        return end
+    follow = re.compile(rf"[ \t-]*{re.escape(match.group())}(?!\w)", re.IGNORECASE).match(text, end)
+    return follow.end() if follow else end
+
+
 def apply_glossary(
     segments: list[Segment], entries: list[GlossaryEntry]
 ) -> tuple[list[Segment], list[Correction]]:
@@ -150,6 +182,7 @@ def apply_glossary(
                 continue
             selected.append(candidate)
         text = original
+        following = len(original)
         for start, end, entry, before in sorted(
             selected, key=lambda item: (item[0], item[1]), reverse=True
         ):
@@ -158,6 +191,12 @@ def apply_glossary(
             # двумя третями «исправлений» (95 из 151 за 2026-09-24..10-04).
             if before == entry.canonical:
                 continue
+            wider = _absorb_tail(original, end, entry.canonical, before)
+            # Хвост, который уже правит соседняя замена, — её, а не наш.
+            if wider <= following:
+                end = wider
+            following = start
+            before = original[start:end]
             text = text[:start] + entry.canonical + text[end:]
             audit.append(
                 Correction(

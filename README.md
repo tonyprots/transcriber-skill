@@ -99,11 +99,14 @@
   macOS прогоняет каждую запись длиннее 20 секунд, кладёт текст в буфер обмена
   и отдаёт его агенту одной командой — без второго прогона.
   [integrations/handy](integrations/handy/README.md).
-- **Языки:** язык запись скилл определяет сам. Русский и английский идут
-  проверенными маршрутами с замерами, остальные — одним Whisper с
-  предупреждением.
+- **Языки:** язык записи скилл определяет сам. Русский и английский идут
+  проверенными маршрутами с замерами. Немецкий, французский, испанский,
+  итальянский, польский, нидерландский, чешский, словацкий, хорватский и
+  румынский распознаёт Parakeet: на этих языках он ошибается реже Whisper
+  ([замер](experiments/european-languages/report.md)). Остальные языки
+  остаются за Whisper.
 
-Версия 0.26.2. Автор — [Антон Проценко](https://tonyprots.ru).
+Версия 0.27.0. Автор — [Антон Проценко](https://tonyprots.ru).
 
 ## Что внутри
 
@@ -115,8 +118,9 @@
 | Лёгкая проверка (`fast`) | Vosk ru (alphacep) | нет |
 | Диаризация | FluidAudio Offline Community-1 (CoreML) | то же |
 
-Остальные языки распознаются одним Whisper с явным предупреждением: для них
-нет локальной калибровки.
+Остальные языки слушает одна модель: десять европейских — Parakeet, прочие —
+Whisper. Проверяющей модели и очереди спорных мест для них нет, о чём прогон
+предупреждает.
 
 Режимы: `max` (по умолчанию: обе модели на каждом окне) и `fast` (одна
 основная модель; на русском к ней добавлена лёгкая Vosk, которая собирает ту
@@ -184,13 +188,15 @@ ln -s "$PWD/transcriber-skill/skills/transcriber" ~/.claude/skills/transcriber
 bash ~/.claude/skills/transcriber/scripts/setup.sh --models ru
 ```
 
-Модели живут в `~/.cache/huggingface`: для русского это GigaAM v4 (0,9 ГБ),
+Модели живут в `~/.cache/huggingface`. Для русского это GigaAM v4 (0,9 ГБ),
 Whisper Turbo (1,5 ГБ) и Vosk ru (0,25 ГБ) для проверки в режиме `fast`, для
-английского ещё Parakeet TDT v3 (2,4 ГБ) для проверки в режиме `max`. Размер маршрута считает
-`scripts/prefetch_models.py ru --print-size`. Скилл берёт свои варианты,
-`istupakov/gigaam-v4-onnx` и `mlx-community/whisper-large-v3-turbo-asr-fp16`,
-поэтому кэш mlx-whisper или PyTorch-версии GigaAM не переиспользуется. Другую
-MLX-модель Whisper можно подставить флагом `--whisper-model`. CoreML-модели
+английского — тот же Whisper Turbo и Parakeet TDT v3 (0,66 ГБ). Parakeet
+проверяет английский в режиме `max` и сам распознаёт десять европейских языков.
+Размер маршрута считает `scripts/prefetch_models.py ru --print-size`. Скилл
+берёт свои варианты, `istupakov/gigaam-v4-onnx` и
+`mlx-community/whisper-large-v3-turbo-asr-fp16`, поэтому кэш mlx-whisper или
+PyTorch-версии GigaAM не переиспользуется. Другую MLX-модель Whisper можно
+подставить флагом `--whisper-model`. CoreML-модели
 диаризации FluidAudio (35 МБ) ставятся сами при первом `--diarize`. Если что-то не работает,
 `scripts/doctor.py` показывает, чего не хватает: пакеты, модели, ревизии их
 весов и дату последнего замера качества.
@@ -453,7 +459,8 @@ CC-BY-4.0), FluidAudio (Apache-2.0).
 of Russian and English audio and video. It splits speech with Silero VAD,
 runs a primary model and an independent verifier on the same windows
 (GigaAM v4 → Whisper Turbo for Russian, Whisper Turbo → Parakeet TDT v3
-for English), diarizes with FluidAudio Offline Community-1 (CoreML), and produces verbatim and readable transcripts, SRT/VTT subtitles, a
+for English; Parakeet alone for German, French, Spanish, Italian, Polish, Dutch,
+Czech, Slovak, Croatian and Romanian), diarizes with FluidAudio Offline Community-1 (CoreML), and produces verbatim and readable transcripts, SRT/VTT subtitles, a
 review queue of disputed spans, a glossary audit and a full manifest.
 It takes files or links: YouTube and hundreds of sites via yt-dlp, VK Video,
 Rutube and Yandex Music podcast episodes. It can grab existing captions in

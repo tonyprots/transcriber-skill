@@ -2,8 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .catalog import BackendSpec
-from .catalog import PARAKEET_ENGLISH as _PARAKEET_ENGLISH
+from .catalog import BackendSpec, PARAKEET_LANGUAGES, parakeet_entry, parakeet_ready
 from .catalog import GIGAAM_RUSSIAN as _GIGAAM_RUSSIAN
 from .catalog import VOSK_RUSSIAN as _VOSK_RUSSIAN
 from .catalog import WHISPER_TURBO as _WHISPER_TURBO
@@ -54,7 +53,6 @@ class LanguageRoute:
 # здесь только сборка маршрутов из них.
 WHISPER_TURBO = _WHISPER_TURBO.spec
 GIGAAM_RUSSIAN = _GIGAAM_RUSSIAN.spec
-PARAKEET_ENGLISH = _PARAKEET_ENGLISH.spec
 VOSK_RUSSIAN = _VOSK_RUSSIAN.spec
 
 
@@ -65,7 +63,15 @@ def normalize_language(language: str) -> str:
     return normalized.split("-", 1)[0]
 
 
-def language_route(language: str) -> LanguageRoute:
+def language_route(
+    language: str, *, offline: bool = False, whisper_model: str | None = None
+) -> LanguageRoute:
+    """Какие модели слушают запись на этом языке.
+
+    `offline` и `whisper_model` влияют только на языки Parakeet: названную
+    человеком модель Whisper маршрут не подменяет, а офлайн без скачанного
+    Parakeet запись разбирает Whisper, как до 0.27.
+    """
     normalized = normalize_language(language)
     if normalized == AUTO_LANGUAGE:
         raise ValueError("Язык auto нужно сначала определить: маршрут строится по коду языка")
@@ -83,9 +89,21 @@ def language_route(language: str) -> LanguageRoute:
             "en-whisper-turbo-parakeet-tdt-v3",
             "en",
             WHISPER_TURBO,
-            PARAKEET_ENGLISH,
+            parakeet_entry().spec,
             True,
         )
+    if normalized in PARAKEET_LANGUAGES and not whisper_model:
+        parakeet = parakeet_entry()
+        if not offline or parakeet_ready(parakeet):
+            return LanguageRoute(
+                f"{normalized}-parakeet-tdt-v3-unverified",
+                normalized,
+                parakeet.spec,
+                None,
+                False,
+                f"Для языка '{normalized}' нет независимой акустической проверки: "
+                "текст только от Parakeet, очередь спорных мест не собирается",
+            )
     warning = (
         f"Маршрут для языка '{normalized}' локально не откалиброван; "
         "используется только Whisper Turbo без независимой акустической проверки"

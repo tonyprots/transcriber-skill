@@ -117,6 +117,16 @@ def test_entry_for_model_respects_quantization() -> None:
     assert entry_for_model("gigaam-multilingual-ctc") is None
 
 
+def test_both_parakeet_builds_resolve_to_their_own_revision() -> None:
+    """В одном репозитории две сборки: по квантизации различаются и веса, и коммит."""
+    name = catalog.PARAKEET.model
+    assert entry_for_model(name, "int8") is catalog.PARAKEET
+    assert entry_for_model(name) is catalog.PARAKEET_FULL
+    assert catalog.PARAKEET_FULL not in CATALOG, "новым пользователям её не предлагаем"
+    # Манифест знает только имя и называет закреплённую сборку, а не прежнюю.
+    assert revisions_for_models([name]) == {name: catalog.PARAKEET.revision}
+
+
 def test_cache_dir_matches_hugging_face_layout() -> None:
     assert GIGAAM_RUSSIAN.cache_dir == "models--istupakov--gigaam-v4-onnx"
     # FluidAudio лежит не в кэше HF, а в Application Support.

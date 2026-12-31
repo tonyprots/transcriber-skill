@@ -1,6 +1,24 @@
+from pathlib import Path
+
 import pytest
 
-from audio_transcription.routing import diarization_backend, language_route
+from audio_transcription import catalog
+from audio_transcription.routing import WHISPER_TURBO, diarization_backend, language_route
+
+
+@pytest.fixture
+def hub(tmp_path: Path, monkeypatch) -> Path:
+    """Пустой кэш моделей: выбор сборки Parakeet зависит от того, что скачано."""
+    monkeypatch.setattr(catalog, "hf_cache_dir", lambda: tmp_path)
+    return tmp_path
+
+
+def install(hub: Path, entry: catalog.ModelEntry) -> None:
+    snapshot = hub / entry.cache_dir / "snapshots" / entry.revision
+    snapshot.mkdir(parents=True)
+    suffix = ".int8.onnx" if entry.quantization else ".onnx"
+    for part in ("encoder", "decoder_joint"):
+        (snapshot / f"{part}-model{suffix}").write_bytes(b"x")
 
 
 def test_russian_route_preserves_existing_primary() -> None:
@@ -55,6 +73,34 @@ def test_uncalibrated_language_is_whisper_only_with_warning() -> None:
     assert route.verifier is None
     assert route.locally_calibrated is False
     assert "не откалиброван" in str(route.warning)
+
+
+def test_parakeet_is_primary_for_its_languages(hub: Path) -> None:
+    assert not catalog.PARAKEET_LANGUAGES & {"ru", "en"}
+    for code in catalog.PARAKEET_LANGUAGES:
+        route = language_route(code)
+        assert route.primary == catalog.PARAKEET.spec
+        assert route.verifier is None and route.verifier_for("fast") is None
+        assert route.locally_calibrated is False
+        assert "Parakeet" in str(route.warning)
+    assert language_route("de-DE").language == "de"
+    assert language_route("uk").primary == language_route("hu").primary == WHISPER_TURBO
+
+
+def test_named_whisper_model_and_offline_keep_whisper(hub: Path) -> None:
+    """Названную человеком модель не подменяем, а офлайн берём то, что скачано."""
+    assert language_route("de", whisper_model="my/whisper").primary == WHISPER_TURBO
+    assert language_route("de", offline=True).primary == WHISPER_TURBO
+    install(hub, catalog.PARAKEET)
+    assert language_route("de", offline=True).primary == catalog.PARAKEET.spec
+
+
+def test_full_parakeet_already_on_disk_is_not_downloaded_again(hub: Path) -> None:
+    install(hub, catalog.PARAKEET_FULL)
+    assert language_route("de").primary == catalog.PARAKEET_FULL.spec
+    assert language_route("en").verifier == catalog.PARAKEET_FULL.spec
+    install(hub, catalog.PARAKEET)
+    assert language_route("de").primary == language_route("en").verifier == catalog.PARAKEET.spec
 
 
 def test_large_meeting_selects_clustering_backend() -> None:

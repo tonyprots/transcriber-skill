@@ -59,6 +59,7 @@ from .fluid_models import installed_revision as installed_fluid_revision, prefli
 from .glossary import (
     GlossaryEntry,
     apply_glossary,
+    common_word_aliases,
     load_glossary,
     mark_verifier_only_terms,
     merge_glossaries,
@@ -1511,7 +1512,7 @@ def _transcribe(
             warnings.append(str(detection["warning"]))
         if detection["method"] == "whisper-language-id" or "heard" in detection:
             mark = timed("language_id", mark)
-        route = language_route(language)
+        route = language_route(language, offline=args.offline, whisper_model=args.whisper_model)
         if route.warning:
             warnings.append(route.warning)
         # Устаревание моделей проверяется на каждом прогоне: doctor.py после
@@ -1619,6 +1620,9 @@ def _transcribe(
         else:
             chunks = base_chunks
         curated = [] if args.no_glossary else load_glossary(args.glossary)
+        if risky := common_word_aliases(curated):
+            pairs = ", ".join(f"«{alias}» → «{canonical}»" for alias, canonical in risky)
+            warnings.append(f"В --glossary автозамена стоит на обычных словах, она тронет их везде: {pairs}")
         learned_path = (
             None
             if args.no_glossary
@@ -1708,7 +1712,7 @@ def _transcribe(
         review_items: list[ReviewItem] = primary_retry_items(readable)
         if args.early_text is not None:
             early_segments, _ = apply_glossary(
-                strip_filler_segments(readable.segments)[0], glossary
+                strip_filler_segments(readable.segments, route.language)[0], glossary
             )
             write_plain_text(args.early_text, early_segments)
             # Отдельной строкой и мимо `--quiet`: по ней вызывающий узнаёт, что
@@ -1850,7 +1854,7 @@ def _transcribe(
 
         report.stage(f"Сборка результата: {output}")
         review_items.sort(key=lambda item: (item.start, item.end, item.reason))
-        readable_input, fillers_removed = strip_filler_segments(readable.segments)
+        readable_input, fillers_removed = strip_filler_segments(readable.segments, route.language)
         learned_report = None
         # Отбор умеет отличать термин от ослышки на русском и английском
         # (`mining.collect_candidates`); у каждого языка свой файл словаря.
