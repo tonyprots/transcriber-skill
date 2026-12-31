@@ -215,14 +215,20 @@ def _fetch_repo(
     if not entry.repo:
         raise ValueError(f"У модели {entry.label} нет репозитория на Hub")
     if download is None:
-        from huggingface_hub import snapshot_download
+        from huggingface_hub import hf_hub_download, snapshot_download
 
         # Полоса «Fetching 5 files» на каждом прогоне — шум в stderr, где идёт
         # ход работы. При первой установке (prefetch) полоса нужна: там гигабайты.
         extra = {"tqdm_class": _silent_tqdm()} if quiet else {}
 
-        def download(*args: Any, **kwargs: Any) -> str:
-            return snapshot_download(*args, **kwargs, **extra)
+        def download(repo: str, *, allow_patterns: list[str] | None, **kwargs: Any) -> str:
+            if entry.base_model:
+                # Имена частей известны точно, список репозитория не нужен. Адрес
+                # списка Hugging Face закрывает первым: 2026-12-31 он весь день
+                # отвечал 429, а сами файлы отдавались.
+                parts = [hf_hub_download(repo, name, **kwargs, **extra) for name in allow_patterns or ()]
+                return str(Path(parts[0]).parent)
+            return snapshot_download(repo, allow_patterns=allow_patterns, **kwargs, **extra)
     from huggingface_hub.errors import RevisionNotFoundError
 
     patterns = allow_patterns(entry)

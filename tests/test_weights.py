@@ -233,6 +233,25 @@ def test_dev_model_is_v4_with_two_parts_replaced(dev_hub) -> None:
     assert not [item for item in found.path.iterdir() if item.name.startswith(".")]
 
 
+def test_dev_parts_do_not_need_the_repository_listing(dev_hub, monkeypatch) -> None:
+    """Список файлов Hugging Face закрывает лимитом раньше самих файлов."""
+    import huggingface_hub
+
+    def one_file(repo, name, *, revision=None, **_kwargs):
+        return str(Path(dev_hub(repo, revision=revision)) / name)
+
+    def listing(repo, **kwargs):
+        assert repo != catalog.GIGAAM_DEV.repo, "части известны по именам"
+        return dev_hub(repo, **{key: kwargs[key] for key in ("revision", "allow_patterns")})
+
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", one_file)
+    monkeypatch.setattr(huggingface_hub, "snapshot_download", listing)
+    found = weights.fetch(catalog.GIGAAM_DEV)
+    assert found.pinned
+    for part, name in catalog.GIGAAM_DEV_PARTS.items():
+        assert (found.path / name).read_text(encoding="utf-8") == f"{dev_hub.dev.repo}:{part}"
+
+
 def test_dev_model_on_unpinned_base_is_not_called_pinned(dev_hub, monkeypatch) -> None:
     monkeypatch.setenv("TRANSCRIBER_UNPIN", "1")
     found = weights.fetch(catalog.GIGAAM_DEV, download=dev_hub)
