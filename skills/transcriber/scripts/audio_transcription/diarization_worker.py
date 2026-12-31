@@ -179,6 +179,47 @@ def _run_binary(
     return process.returncode, _tail(stderr_path) or _tail(stdout_path)
 
 
+def voice_windows(exported: Path) -> list[dict[str, Any]]:
+    """Похожесть каждого окна на каждый голос записи — вместо самих векторов.
+
+    FluidAudio и так считает вектор голоса для каждого десятисекундного окна.
+    Вектор — биометрия: файл стирается сразу после чтения, а наружу уходят
+    только косинусы с голосами этой же записи. Узнать по ним человека нельзя, а
+    увидеть, что реплика звучит ближе к чужой метке, — можно
+    (`diarization.voice_doubts`). Сбой выгрузки разметку не роняет.
+    """
+    import numpy as np
+
+    try:
+        raw = json.loads(exported.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    finally:
+        exported.unlink(missing_ok=True)
+    items = [
+        item
+        for item in (raw if isinstance(raw, list) else [])
+        if isinstance(item, dict) and item.get("embedding256") and item.get("cluster") is not None
+    ]
+    clusters = sorted({int(item["cluster"]) for item in items})
+    if len(clusters) < 2:
+        return []
+    vectors = np.asarray([item["embedding256"] for item in items], dtype=np.float64)
+    vectors /= np.maximum(np.linalg.norm(vectors, axis=1, keepdims=True), 1e-9)
+    owner = np.asarray([int(item["cluster"]) for item in items])
+    centres = np.stack([vectors[owner == cluster].mean(axis=0) for cluster in clusters])
+    centres /= np.maximum(np.linalg.norm(centres, axis=1, keepdims=True), 1e-9)
+    return [
+        {
+            "start": float(item.get("startTime", 0.0)),
+            "end": float(item.get("endTime", 0.0)),
+            # Кластер k у FluidAudio — голос «S{k+1}» в отрезках.
+            "scores": {f"S{cluster + 1}": round(float(score), 4) for cluster, score in zip(clusters, row)},
+        }
+        for item, row in zip(items, vectors @ centres.T)
+    ]
+
+
 def _run_fluidaudio(
     audio_path: Path,
     config: dict[str, Any],
@@ -221,6 +262,8 @@ def _run_fluidaudio(
     # (experiments/diarization-natural, 2026-10-07).
     if config.get("num_speakers"):
         command += ["--num-speakers", str(int(config["num_speakers"]))]
+    exported = result_path.with_name("fluidaudio-voices.json")
+    command += ["--export-embeddings", str(exported)]
     # Сеть бинарнику не нужна: модели уже на месте. Закрываем её дважды —
     # адрес реестра и песочница, — иначе при любом расхождении набора он
     # молча скачал бы `main`, и `--offline` сеть не запрещал бы.
@@ -277,6 +320,7 @@ def _run_fluidaudio(
             },
             "network_sandbox": network_sandbox,
             "raw_turns": [turn.to_dict() for turn in raw_turns],
+            "voice_windows": voice_windows(exported),
         },
     )
 

@@ -55,7 +55,12 @@ from .cache import (
     save_hypothesis,
     prune as prune_cache,
 )
-from .diarization import drop_ghost_speakers, number_by_first_appearance, split_chunks_by_diarization
+from .diarization import (
+    drop_ghost_speakers,
+    number_by_first_appearance,
+    split_chunks_by_diarization,
+    voice_doubts,
+)
 from .fluid_models import installed_revision as installed_fluid_revision, preflight as fluidaudio_preflight
 from .glossary import (
     GlossaryEntry,
@@ -78,7 +83,7 @@ from .glossary_store import (
 )
 from .fillers import strip_filler_segments
 from .mining import LEARNING_LANGUAGES, not_a_term, undisputed_words
-from .models import AudioChunk, Diarization, Hypothesis, ReviewItem, Section
+from .models import AudioChunk, Diarization, Hypothesis, ReviewItem, Section, SpeakerTurn
 from .packing import PackedWindow, build_packed_windows, unpack_hypothesis
 from .isolated import run_isolated_backend, run_isolated_diarization
 from .reconcile import find_review_items, normalize_text, segments_for_windows
@@ -586,11 +591,12 @@ def diarization_cache_payload(
     бинарник дают свою разметку, и под ключом прежнего её не отдать.
     `pipeline` меняется вместе с командой воркера: 0.6 — FluidAudio получает
     `--num-speakers` (с 0.24), а разметка 0.23 без подсказки лежала под тем же
-    ключом.
+    ключом; 0.7 — с разметкой лежат похожести голосов (с 0.28), и старая запись
+    кэша молча оставила бы проверку голосов пустой.
     """
     model, revision = diarization_weights(kind, args.diarization_model)
     return {
-        "pipeline": "0.6",
+        "pipeline": "0.7",
         "source_sha256": source_identity,
         "backend": kind,
         "model": model,
@@ -1333,6 +1339,7 @@ def summarize(output: Path) -> dict[str, Any]:
         "review_count": manifest.get("review_count"),
         "review_counts": manifest.get("review_counts"),
         "speaker_count": manifest.get("speaker_count"),
+        "speaker_doubts": manifest.get("speaker_doubts") or 0,
         "name_clues": manifest.get("name_clues") or 0,
         "warnings": manifest.get("warnings") or [],
     }
@@ -1964,6 +1971,18 @@ def _transcribe(
         # Итог считаем после словаря: раньше он стоял до пополнения и подсказок,
         # и 10–30 секунд хвоста в ориентиры скорости не попадали.
         timings["total"] = round(time.monotonic() - started_at, 2)
+        doubts: list[dict[str, Any]] = []
+        if diarization is not None:
+            # Похожести нужны только этой проверке: в `speakers.json` они бы
+            # заняли больше места, чем сама разметка.
+            metadata = dict(diarization.metadata)
+            doubts = voice_doubts(
+                readable_segments,
+                diarization.turns,
+                [SpeakerTurn.from_dict(item) for item in metadata.get("raw_turns") or []],
+                metadata.pop("voice_windows", None) or [],
+            )
+            diarization = replace(diarization, metadata=metadata)
         diarization_output = diarization
         if media.section is not None:
             # Время фрагмента переводим во время исходника в самом конце:
@@ -1975,6 +1994,7 @@ def _transcribe(
             readable_segments = _shift_all(readable_segments, offset)
             review_items = _shift_all(review_items, offset)
             corrections = _shift_all(corrections, offset)
+            doubts = [_shift_mapping(item, offset) for item in doubts]
             suggestions = [_shift_mapping(item, offset) for item in suggestions]
             if diarization is not None:
                 diarization_output = _shift_diarization(diarization, offset)
@@ -2022,6 +2042,7 @@ def _transcribe(
                 warnings,
             ),
             speaker_names=args.speaker_names,
+            speaker_doubts=doubts,
         )
         # Результат уже на диске; дальше только уборка временного каталога в
         # отдельном процессе (`scratch_dir`). Без этой строки в логе прогон

@@ -44,13 +44,13 @@
 
 Одна запись — один JSON в строку: `output`, пути `readable`, `verbatim`,
 `review`, `manifest`, а также `section`, `duration_seconds`, `review_count`,
-`review_counts`, `speaker_count`, `warnings`. Пакет (несколько входов или
+`review_counts`, `speaker_count`, `speaker_doubts`, `name_clues`, `warnings`. Пакет (несколько входов или
 фрагментов, а также любой `--playlist`, даже из одного ролика) —
 `{"results": [...]}` с тем же набором по каждой записи или `input`, `section`,
 `error` для неудавшейся; код выхода 2, если не удалась хотя бы одна.
 - `raw.json`: неизменённые гипотезы моделей, расхождения и словарные операции.
 - `segments.json`: читаемые сегменты и решения сверки (`readable`,
-  `review_items`). Гипотезы моделей — только в `raw.json` (до схемы 7 лежали
+  `review_items`, `speaker_doubts`). Гипотезы моделей — только в `raw.json` (до схемы 7 лежали
   в обоих файлах).
 - `glossary-audit.json`: точные исправления и нечёткие предложения отдельно.
 
@@ -70,6 +70,12 @@
 не подписанных меток (только с `--diarize`). `speaker_names` в манифесте — имена
 по меткам, `speaker_name_evidence` — дословная цитата и время для имён, которые
 поставил `name_speakers.py`.
+
+`speaker_doubts` там же — сколько реплик по голосу ближе к чужой метке, чем к
+своей (только с `--diarize`). Сами реплики — в `segments.json` →
+`speaker_doubts`: `start`, `end`, `speakers` (метка в тексте), `closer_to`
+(метка, к которой ближе голос), `text`. В `review-needed.md` это раздел «Кто
+говорит: проверить»; в `review_count` они не входят.
 
 `--early-text ФАЙЛ` — читаемый текст без заголовков и таймкодов, записанный
 сразу после основной модели, до проверяющей; в stderr об этом строка «Текст

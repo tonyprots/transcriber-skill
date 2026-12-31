@@ -97,7 +97,7 @@ def test_expected_speakers_reach_fluidaudio(monkeypatch, tmp_path: Path, num_spe
     )
     command = commands[0]
     tail = command[command.index("--output") + 2:]
-    assert tail == expected_tail
+    assert tail == [*expected_tail, "--export-embeddings", str(tmp_path / "fluidaudio-voices.json")]
     assert result.metadata["num_speakers"] == num_speakers
     assert [turn.speakers for turn in result.turns] == [("speaker_1",), ("speaker_2",)]
 
@@ -590,7 +590,10 @@ def test_diarization_pipeline_moves_with_worker_command(monkeypatch, tmp_path: P
     )
     flags = [part for part in commands[0] if part.startswith("--")]
     payload = cli.diarization_cache_payload(_diarize_args(tmp_path), "fluidaudio", 0.7, "sha", None)
-    assert (payload["pipeline"], flags) == ("0.6", ["--mode", "--threshold", "--output", "--num-speakers"])
+    assert (payload["pipeline"], flags) == (
+        "0.7",
+        ["--mode", "--threshold", "--output", "--num-speakers", "--export-embeddings"],
+    )
 
 
 def test_diarization_worker_reports_model_download(monkeypatch, tmp_path: Path) -> None:

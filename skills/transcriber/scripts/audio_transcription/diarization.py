@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
-from .models import AudioChunk, SpeakerTurn
+from .models import AudioChunk, Segment, SpeakerTurn
 
 
 def partition_turns(raw_turns: list[SpeakerTurn]) -> list[SpeakerTurn]:
@@ -120,6 +121,62 @@ def number_by_first_appearance(turns: list[SpeakerTurn]) -> list[SpeakerTurn]:
         SpeakerTurn(turn.start, turn.end, tuple(sorted((renamed[s] for s in turn.speakers), key=_speaker_order)))
         for turn in turns
     ]
+
+
+def voice_doubts(
+    segments: list[Segment],
+    turns: list[SpeakerTurn],
+    raw_turns: list[SpeakerTurn],
+    windows: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Реплики, чей голос ближе к чужой метке, чем к своей. Метки не меняет.
+
+    Голос реплики — сумма окон FluidAudio, которые её пересекают, с весом по
+    времени пересечения (`diarization_worker.voice_windows`). Порога нет: граница
+    — ноль, то есть чужая метка просто ближе. Порог с запасом поднимает больше
+    верных реплик, чем неверных (`experiments/speaker-doubts`).
+    """
+    shared: dict[str, dict[str, float]] = {}
+    for turn in turns:
+        for raw in raw_turns:
+            seconds = min(turn.end, raw.end) - max(turn.start, raw.start)
+            if seconds > 0:
+                for label in turn.speakers:
+                    for voice in raw.speakers:
+                        bucket = shared.setdefault(label, {})
+                        bucket[voice] = bucket.get(voice, 0.0) + seconds
+    # Голос метки — тот, с кем у неё больше общего времени: речь снятых
+    # «призраков» отдана соседям, но голосом метки они от этого не стали.
+    voice_of = {label: max(voices, key=lambda voice: voices[voice]) for label, voices in shared.items()}
+    doubts = []
+    for segment in segments:
+        if len(voice_of) < 2 or not segment.speakers or not set(segment.speakers) <= set(voice_of):
+            continue
+        needed = min(0.3, 0.5 * (segment.end - segment.start))
+        totals = dict.fromkeys(voice_of, 0.0)
+        heard = False
+        for window in windows:
+            seconds = min(segment.end, window["end"]) - max(segment.start, window["start"])
+            if seconds <= 0 or seconds < needed:
+                continue
+            heard = True
+            for label, voice in voice_of.items():
+                totals[label] += seconds * window["scores"].get(voice, 0.0)
+        rivals = [label for label in voice_of if label not in segment.speakers]
+        if not heard or not rivals:
+            continue
+        closest = max(rivals, key=lambda label: totals[label])
+        if totals[closest] > max(totals[label] for label in segment.speakers):
+            doubts.append(
+                {
+                    "start": segment.start,
+                    "end": segment.end,
+                    "speakers": list(segment.speakers),
+                    "closer_to": closest,
+                    "text": segment.text.strip(),
+                }
+            )
+    return doubts
 
 
 def _speakers_for_interval(

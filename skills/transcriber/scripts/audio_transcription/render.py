@@ -278,11 +278,34 @@ def _review_line(group: list[ReviewItem]) -> str:
     return f"{line} — в контексте: {context}" if context else line
 
 
+def _speaker_section(doubts: list[dict[str, Any]], names: SpeakerNames | None = None) -> list[str]:
+    if not doubts:
+        return []
+    lines = [
+        f"## Кто говорит: проверить — {len(doubts)}",
+        "",
+        "Голос этих реплик ближе к другой метке, чем к своей. Метки в тексте "
+        "прежние: сигнал ошибается примерно в одном случае из четырёх. Чужие "
+        "слова под этими метками не цитируйте без проверки.",
+        "",
+    ]
+    for item in doubts:
+        own = " + ".join(_speaker_name(speaker, names) for speaker in item["speakers"])
+        text = item["text"] if len(item["text"]) <= 120 else item["text"][:120].rstrip() + "…"
+        lines.append(
+            f"- [{format_timestamp(item['start'])}] подписано «{own}», голос ближе к "
+            f"«{_speaker_name(item['closer_to'], names)}»: {text}"
+        )
+    return [*lines, ""]
+
+
 def _review_markdown(
     items: list[ReviewItem],
     suggestions: list[dict[str, Any]],
     learned: dict[str, Any] | None = None,
     corrections: list[Correction] | None = None,
+    speaker_doubts: list[dict[str, Any]] | None = None,
+    names: SpeakerNames | None = None,
 ) -> str:
     lines = ["# Требует проверки", ""]
     unverified = [item for item in items if item.kind == "unverified"]
@@ -377,13 +400,14 @@ def _review_markdown(
             for item in dropped
         )
         lines.append("")
+    lines.extend(_speaker_section(speaker_doubts or [], names))
     items = [
         item
         for item in items
         if item.kind not in {"verifier_canonical", "verifier_only"} | STATUS_KINDS
     ]
     if not items and not suggestions:
-        if promoted or taken or dropped or gaps or unverified:
+        if promoted or taken or dropped or gaps or unverified or speaker_doubts:
             return "\n".join(lines).rstrip() + "\n"
         return "# Требует проверки\n\nРасхождений между гипотезами не найдено.\n"
     lines.extend(_review_sections(items))
@@ -519,7 +543,8 @@ def rename_speakers(
     present = {speaker for segment in readable + lexical for speaker in segment.speakers}
     if not present:
         raise ValueError("В этой расшифровке нет разметки по говорящим: запускали без --diarize")
-    merged = {**(manifest.get("speaker_names") or {}), **names}
+    before = manifest.get("speaker_names") or {}
+    merged = {**before, **names}
     section = (manifest.get("source") or {}).get("section")
     scope = (
         f" (фрагмент {Section(float(section['start']), float(section['end'])).label})"
@@ -527,6 +552,12 @@ def rename_speakers(
         else ""
     )
     _write_texts(output_dir, lexical, readable, scope=scope, names=merged)
+    # Отчёт называет метки в одном разделе, остальное в нём от имён не зависит.
+    doubts = stored.get("speaker_doubts") or []
+    review = output_dir / "review-needed.md"
+    if doubts and review.is_file():
+        old, new = ("\n".join(_speaker_section(doubts, item)) for item in (before, merged))
+        review.write_text(review.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
     manifest["speaker_names"] = merged
     proofs = {key: item for key, item in (manifest.get("speaker_name_evidence") or {}).items() if key not in names}
     proofs |= evidence or {}
@@ -566,6 +597,7 @@ def write_bundle(
     model_revisions: dict[str, str | None] | None = None,
     speaker_names: SpeakerNames | None = None,
     glossary_sources: dict[str, Any] | None = None,
+    speaker_doubts: list[dict[str, Any]] | None = None,
 ) -> Path:
     output_dir = ensure_output_available(output_dir, overwrite=overwrite)
     staging = Path(tempfile.mkdtemp(prefix=f".{output_dir.name}-", dir=output_dir.parent))
@@ -623,6 +655,8 @@ def write_bundle(
             "diarization_model": diarization.model if diarization else None,
             "speaker_count": len(diarization.speakers) if diarization else None,
             "speaker_names": speaker_names or {},
+            # Реплики, чей голос ближе к чужой метке; сами они — в `segments.json`.
+            "speaker_doubts": len(speaker_doubts or []),
             # Сколько реплик подсказывают имена ещё не подписанных меток:
             # ненулевое число — повод запустить `name_speakers.py`.
             "name_clues": _name_clue_count(readable_segments, speaker_names) if diarization else 0,
@@ -647,6 +681,7 @@ def write_bundle(
             {
                 "readable": [segment.to_dict() for segment in readable_segments],
                 "review_items": [item.to_dict() for item in review_items],
+                "speaker_doubts": speaker_doubts or [],
             },
         )
         _write_json(
@@ -663,7 +698,8 @@ def write_bundle(
         if diarization is not None:
             _write_json(staging / "speakers.json", diarization.to_dict())
         (staging / "review-needed.md").write_text(
-            _review_markdown(review_items, suggestions, learned, corrections), encoding="utf-8"
+            _review_markdown(review_items, suggestions, learned, corrections, speaker_doubts, speaker_names),
+            encoding="utf-8",
         )
         if prepared_audio is not None:
             shutil.copy2(prepared_audio, staging / "prepared.wav")
