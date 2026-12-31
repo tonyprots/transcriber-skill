@@ -35,6 +35,7 @@ experiments/*
 !experiments/it-terms/
 !experiments/speaker-names/
 !experiments/speaker-doubts/
+!experiments/word-choice/
 experiments/gigaam-v4-public/results/*.jsonl
 experiments/*/*.log
 experiments/youtube-benchmark/results*.json

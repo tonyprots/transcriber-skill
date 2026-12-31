@@ -13,6 +13,7 @@ from .audio import SAMPLE_RATE, MediaToolError
 from .models import Correction, Diarization, Hypothesis, MediaInfo, ReviewItem, Section, Segment
 from .reconcile import MINOR_KINDS, normalize_text
 from .speaker_names import clues
+from .word_choice import Choice, apply_choices, find_choices
 
 
 def format_timestamp(seconds: float, *, srt: bool = False) -> str:
@@ -512,6 +513,32 @@ def _write_texts(
     (directory / "subtitles.vtt").write_text(_vtt(readable_segments, names), encoding="utf-8")
 
 
+def load_result(output_dir: Path) -> tuple[dict[str, Any], dict[str, Any]]:
+    """`manifest.json` и `segments.json` готового результата."""
+    manifest_path = output_dir / "manifest.json"
+    if not manifest_path.is_file():
+        raise FileNotFoundError(f"Нет manifest.json: {output_dir} — это не результат transcriber")
+    return (
+        json.loads(manifest_path.read_text(encoding="utf-8")),
+        json.loads((output_dir / "segments.json").read_text(encoding="utf-8")),
+    )
+
+
+def _lexical_segments(output_dir: Path, stored: dict[str, Any]) -> list[Segment]:
+    # До схемы 7 гипотезы лежали и в `segments.json`; теперь только в `raw.json`.
+    hypotheses = stored.get("hypotheses") or json.loads(
+        (output_dir / "raw.json").read_text(encoding="utf-8")
+    )["hypotheses"]
+    return [Segment.from_dict(item) for item in hypotheses[0]["segments"]]
+
+
+def _scope(manifest: dict[str, Any]) -> str:
+    section = (manifest.get("source") or {}).get("section")
+    if not isinstance(section, dict):
+        return ""
+    return f" (фрагмент {Section(float(section['start']), float(section['end'])).label})"
+
+
 def rename_speakers(
     output_dir: Path,
     names: SpeakerNames,
@@ -529,29 +556,15 @@ def rename_speakers(
     человеком поверх, цитату этой метки снимает: она больше ничего не доказывает.
     """
     output_dir = output_dir.expanduser().resolve()
-    manifest_path = output_dir / "manifest.json"
-    if not manifest_path.is_file():
-        raise FileNotFoundError(f"Нет manifest.json: {output_dir} — это не результат transcriber")
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    stored = json.loads((output_dir / "segments.json").read_text(encoding="utf-8"))
+    manifest, stored = load_result(output_dir)
     readable = [Segment.from_dict(item) for item in stored["readable"]]
-    # До схемы 7 гипотезы лежали и в `segments.json`; теперь только в `raw.json`.
-    hypotheses = stored.get("hypotheses") or json.loads(
-        (output_dir / "raw.json").read_text(encoding="utf-8")
-    )["hypotheses"]
-    lexical = [Segment.from_dict(item) for item in hypotheses[0]["segments"]]
+    lexical = _lexical_segments(output_dir, stored)
     present = {speaker for segment in readable + lexical for speaker in segment.speakers}
     if not present:
         raise ValueError("В этой расшифровке нет разметки по говорящим: запускали без --diarize")
     before = manifest.get("speaker_names") or {}
     merged = {**before, **names}
-    section = (manifest.get("source") or {}).get("section")
-    scope = (
-        f" (фрагмент {Section(float(section['start']), float(section['end'])).label})"
-        if isinstance(section, dict)
-        else ""
-    )
-    _write_texts(output_dir, lexical, readable, scope=scope, names=merged)
+    _write_texts(output_dir, lexical, readable, scope=_scope(manifest), names=merged)
     # Отчёт называет метки в одном разделе, остальное в нём от имён не зависит.
     doubts = stored.get("speaker_doubts") or []
     review = output_dir / "review-needed.md"
@@ -564,8 +577,77 @@ def rename_speakers(
     manifest.pop("speaker_name_evidence", None)
     if proofs:
         manifest["speaker_name_evidence"] = proofs
-    _write_json(manifest_path, manifest)
+    _write_json(output_dir / "manifest.json", manifest)
     return sorted(set(names) - present)
+
+
+def word_choices(manifest: dict[str, Any], stored: dict[str, Any]) -> tuple[list[Segment], list[Choice]]:
+    """Текст до выбора и места, где слово можно выбрать по смыслу.
+
+    Считается всегда по исходному тексту: номера мест не съезжают после
+    внесения, и второй ответ заменяет первый, а не ложится поверх.
+    """
+    heard = [Segment.from_dict(item) for item in stored.get("readable_heard") or stored["readable"]]
+    items = [ReviewItem.from_dict(item) for item in stored.get("review_items") or []]
+    language = (manifest.get("language_route") or {}).get("language") or ""
+    return heard, _choices(heard, items, language, str(manifest.get("mode")))
+
+
+def _choices(segments: list[Segment], items: list[ReviewItem], language: str, mode: str) -> list[Choice]:
+    # У режима `fast` проверяющая лёгкая: выбор из её вариантов не замеряли.
+    return find_choices(segments, items, language) if mode == "max" else []
+
+
+def _chosen_section(chosen: list[dict[str, Any]]) -> list[str]:
+    if not chosen:
+        return []
+    return [
+        f"## Выбрано по смыслу — {len(chosen)}",
+        "",
+        "Модели услышали разное, прежнее слово к фразе не подходило, и агент взял "
+        "вариант проверяющей. Звука он не слышал. Слева — что было в тексте.",
+        "",
+        *(f"- [{format_timestamp(item['start'])}] «{item['before']}» → «{item['after']}»" for item in chosen),
+        "",
+    ]
+
+
+def choose_words(output_dir: Path, taken: list[Choice]) -> list[dict[str, Any]]:
+    """Вносит выбранные по смыслу слова в готовый результат.
+
+    `taken` — полный список: повторный вызов заменяет прежний выбор, пустой
+    возвращает исходный текст. Он хранится в `segments.json` → `readable_heard`;
+    `raw.json` не меняется.
+    """
+    output_dir = output_dir.expanduser().resolve()
+    manifest, stored = load_result(output_dir)
+    heard, _ = word_choices(manifest, stored)
+    readable = apply_choices(heard, taken)
+    before = manifest.get("chosen_words") or []
+    chosen = [
+        {"start": item.start, "before": item.heard, "after": item.variant}
+        for item in sorted(taken, key=lambda choice: choice.start)
+    ]
+    _write_texts(
+        output_dir,
+        _lexical_segments(output_dir, stored),
+        readable,
+        scope=_scope(manifest),
+        names=manifest.get("speaker_names") or {},
+    )
+    stored["readable"] = [segment.to_dict() for segment in readable]
+    stored.pop("readable_heard", None)
+    if chosen:
+        stored["readable_heard"] = [segment.to_dict() for segment in heard]
+    _write_json(output_dir / "segments.json", stored)
+    review = output_dir / "review-needed.md"
+    if review.is_file():
+        title, _, rest = review.read_text(encoding="utf-8").partition("\n\n")
+        old, new = ("".join(f"{line}\n" for line in _chosen_section(item)) for item in (before, chosen))
+        review.write_text(f"{title}\n\n{new}{rest.removeprefix(old)}", encoding="utf-8")
+    manifest["chosen_words"] = chosen
+    _write_json(output_dir / "manifest.json", manifest)
+    return chosen
 
 
 def _name_clue_count(segments: list[Segment], names: SpeakerNames | None) -> int:
@@ -660,6 +742,11 @@ def write_bundle(
             # Сколько реплик подсказывают имена ещё не подписанных меток:
             # ненулевое число — повод запустить `name_speakers.py`.
             "name_clues": _name_clue_count(readable_segments, speaker_names) if diarization else 0,
+            # Места, где слово можно выбрать по смыслу фразы: ненулевое число —
+            # повод запустить `choose_words.py`.
+            "word_choices": len(
+                _choices(readable_segments, review_items, str((route or {}).get("language") or ""), mode)
+            ),
             "timings_seconds": timings or {},
             "files": files,
         }

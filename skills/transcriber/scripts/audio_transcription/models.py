@@ -102,6 +102,11 @@ class ReviewItem:
         result["differing_tokens"] = list(self.differing_tokens)
         return result
 
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> "ReviewItem":
+        known = {key: payload[key] for key in cls.__dataclass_fields__ if key in payload}
+        return cls(**known | {"differing_tokens": tuple(payload.get("differing_tokens", ()))})
+
 
 @dataclass(frozen=True)
 class Correction:

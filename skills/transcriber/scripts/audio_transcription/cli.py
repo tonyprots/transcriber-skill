@@ -1341,6 +1341,7 @@ def summarize(output: Path) -> dict[str, Any]:
         "speaker_count": manifest.get("speaker_count"),
         "speaker_doubts": manifest.get("speaker_doubts") or 0,
         "name_clues": manifest.get("name_clues") or 0,
+        "word_choices": manifest.get("word_choices") or 0,
         "warnings": manifest.get("warnings") or [],
     }
 
