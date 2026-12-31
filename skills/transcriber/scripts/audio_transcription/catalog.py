@@ -66,10 +66,18 @@ class ModelEntry:
     # определяет: репозиторий на хабе могут перезалить. Меняется только вместе
     # с новым замером — процедура в references/maintenance.md.
     revision: str | None = None
+    # Модель собирается поверх другой: в репозитории лежат только заменённые
+    # части, остальное берётся у основы (`weights._assemble`). Имя основы — то,
+    # под которым такую модель знает onnx-asr.
+    base_model: str | None = None
 
     @property
     def spec(self) -> BackendSpec:
         return BackendSpec(self.family, self.model, self.quantization)
+
+    @property
+    def library_name(self) -> str:
+        return self.base_model or self.model
 
     @property
     def cache_dir(self) -> str | None:
@@ -157,6 +165,33 @@ GIGAAM_RUSSIAN = ModelEntry(
         "(Golos Crowd 4,5% против 6,9%, Russian LibriSpeech 3,8% против 6,0%)"
     ),
 )
+
+# v4, дообученная сообществом на IT-словах: «Docker», «README», «JSON» пишет
+# латиницей. Энкодер и словарь у них общие, другие только декодер и joint —
+# поэтому качаются эти две части (7 МБ), а остальное берётся у v4.
+GIGAAM_DEV = ModelEntry(
+    key="gigaam-dev",
+    label="GigaAM-Dev",
+    role="русский с IT-терминами, только по флагу --it-terms",
+    family="gigaam",
+    model="gigaam-v4-e2e-rnnt-dev",
+    base_model=GIGAAM_RUSSIAN.model,
+    repo="Valeriy-P/gigaam-dev-onnx",
+    revision="a7f0ae4fc7f2d062db156ab7d4e5ba96663f8dfe",
+    download_gb=0.007,
+    upstream="GigaAM-Dev — alesha-pro, дообучение GigaAM v4 (Сбер); ONNX-конвертация — Valeriy-P",
+    calibrated=date(2026, 12, 31),
+    calibration_note=(
+        "52 термина в 40 придуманных фразах, синтетический голос: 17 против 4 у v4; "
+        "на обычной речи разница в пределах погрешности (FLEURS 3,8% против 3,5%, "
+        "Russian LibriSpeech 4,0% против 3,7%)"
+    ),
+)
+# Файл в репозитории GigaAM-Dev → имя, под которым его ждёт onnx-asr у v4.
+GIGAAM_DEV_PARTS = {
+    "decoder.onnx": "v4_rnnt_e2e_decoder.onnx",
+    "joint.onnx": "v4_rnnt_e2e_joint.onnx",
+}
 
 GIGAAM_MULTILINGUAL_FAST = ModelEntry(
     key="gigaam-multilingual",
@@ -316,6 +351,7 @@ FLUIDAUDIO = ModelEntry(
 CATALOG: tuple[ModelEntry, ...] = (
     SILERO_VAD,
     GIGAAM_RUSSIAN,
+    GIGAAM_DEV,
     WHISPER_TURBO,
     GIGAAM_MULTILINGUAL_FAST,
     PARAKEET,

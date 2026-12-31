@@ -40,6 +40,7 @@ from .catalog import (
     SORTFORMER,
     WHISPER_TURBO,
     choose_fluidaudio_binary,
+    entry_for_model,
     revision_for_model,
     revisions_for_models,
     staleness_warnings,
@@ -229,6 +230,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="auto выбирает MLX на Apple Silicon и CPU-fallback иначе",
     )
     parser.add_argument("--whisper-model", help="Переопределить модель Whisper")
+    parser.add_argument(
+        "--it-terms",
+        action="store_true",
+        help=(
+            "Русская запись про разработку: основная модель — GigaAM-Dev, она чаще "
+            "пишет IT-термины латиницей. Другие языки флаг не меняет"
+        ),
+    )
     parser.add_argument(
         "--review-threshold",
         type=float,
@@ -535,6 +544,9 @@ def weights_signature(
         signature.update({model: revision_for_model(model) for model in models})
     else:
         signature[spec.model] = revision_for_model(spec.model, spec.quantization)
+        entry = entry_for_model(spec.model, spec.quantization)
+        if entry is not None and entry.base_model:
+            signature[entry.base_model] = revision_for_model(entry.base_model)
     return signature
 
 
@@ -631,6 +643,9 @@ def models_in_run(
     называл модель, которая не запускалась.
     """
     models = [route.primary.model] + ([verifier_spec.model] if verifier_spec else [])
+    primary = entry_for_model(route.primary.model, route.primary.quantization)
+    if primary is not None and primary.base_model:
+        models.append(primary.base_model)
     if diarization_kind == "fluidaudio":
         models.append(FLUIDAUDIO.model)
     elif diarization_kind is not None:
@@ -1512,9 +1527,18 @@ def _transcribe(
             warnings.append(str(detection["warning"]))
         if detection["method"] == "whisper-language-id" or "heard" in detection:
             mark = timed("language_id", mark)
-        route = language_route(language, offline=args.offline, whisper_model=args.whisper_model)
+        route = language_route(
+            language,
+            offline=args.offline,
+            whisper_model=args.whisper_model,
+            it_terms=args.it_terms,
+        )
         if route.warning:
             warnings.append(route.warning)
+        if args.it_terms and route.language != "ru":
+            warnings.append(
+                f"--it-terms действует только на русском, для языка '{route.language}' модель прежняя"
+            )
         # Устаревание моделей проверяется на каждом прогоне: doctor.py после
         # установки никто не запускает, и сигнал бы туда не дошёл.
         verifier_spec = route.verifier_for(args.mode)

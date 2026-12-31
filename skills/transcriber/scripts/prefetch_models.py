@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Скачивает модели заранее, чтобы первая расшифровка не ждала загрузки.
 
-Запуск: <python из .venv> scripts/prefetch_models.py [ru|en|all] [--diarize]
+Запуск: <python из .venv> scripts/prefetch_models.py [ru|en|all] [--diarize] [--it-terms]
 
 ru  — Silero VAD, GigaAM v4 E2E, Vosk ru, Whisper Turbo;
 en  — Silero VAD, Whisper Turbo, Parakeet TDT 0.6B v3. Этого же набора хватает
       для cs, de, es, fr, hr, it, nl, pl, ro и sk;
-all — всё вместе. --diarize добавляет CoreML-модели FluidAudio (только Apple Silicon).
+all — всё вместе. --diarize добавляет CoreML-модели FluidAudio (только Apple Silicon),
+--it-terms — части GigaAM-Dev (7 МБ) для русских записей про разработку.
 На Linux и Intel вместо Whisper MLX скачивается faster-whisper medium.
 Повторный запуск ничего не качает: всё уже в ~/.cache/huggingface.
 Качается закреплённая ревизия каждой модели (`revision` в каталоге), а не `main`.
@@ -28,6 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from audio_transcription.fluid_models import ensure as ensure_fluid_models, ensure_binary  # noqa: E402
 from audio_transcription.catalog import (  # noqa: E402
     FASTER_WHISPER_FALLBACK,
+    GIGAAM_DEV,
     GIGAAM_RUSSIAN,
     SILERO_VAD,
     FLUIDAUDIO,
@@ -65,6 +67,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("route", nargs="?", choices=("ru", "en", "all"), default="ru")
     parser.add_argument("--diarize", action="store_true", help="добавить модели диаризации FluidAudio")
+    parser.add_argument("--it-terms", action="store_true", help="добавить GigaAM-Dev для флага --it-terms")
     parser.add_argument(
         "--print-size",
         action="store_true",
@@ -89,6 +92,8 @@ def main(argv: list[str] | None = None) -> int:
         # Проверяющая для режима fast. Без неё fast работает, но молча:
         # очередь проверки просто не соберётся.
         steps.append((_label(VOSK_RUSSIAN), pinned(VOSK_RUSSIAN)))
+    if args.it_terms:
+        steps.append((_label(GIGAAM_DEV), pinned(GIGAAM_DEV)))
     whisper = WHISPER_TURBO if _apple() else FASTER_WHISPER_FALLBACK
     steps.append((_label(whisper), pinned(whisper)))
     if args.route in ("en", "all"):

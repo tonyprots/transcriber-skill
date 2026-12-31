@@ -30,6 +30,15 @@ def test_russian_route_preserves_existing_primary() -> None:
     assert route.locally_calibrated is True
 
 
+def test_it_terms_changes_only_the_russian_primary() -> None:
+    usual, terms = language_route("ru"), language_route("ru", it_terms=True)
+    assert terms.primary.model == catalog.GIGAAM_DEV.model
+    assert (terms.verifier, terms.light_verifier) == (usual.verifier, usual.light_verifier)
+    assert terms.identifier != usual.identifier
+    # Дообучали на русском: остальные языки флаг не трогает.
+    assert language_route("en", it_terms=True) == language_route("en")
+
+
 def test_english_route_verifies_with_a_model_of_its_own_weight() -> None:
     """Проверяющая должна быть сопоставима с основной, а не слабее её.
 

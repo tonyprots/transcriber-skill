@@ -12,6 +12,7 @@ references/quality.md переставали описывать прогон м�
 """
 from __future__ import annotations
 
+import os
 import sys
 import threading
 import time
@@ -21,7 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .catalog import ModelEntry, entry_for_model, unpinned
+from .catalog import GIGAAM_DEV_PARTS, ModelEntry, entry_for_model, unpinned
 
 # Тот же набор, что берёт `faster_whisper.download_model`: функция не отдаёт
 # его наружу, а качать репозиторий целиком незачем.
@@ -68,6 +69,8 @@ def _onnx_patterns(entry: ModelEntry) -> list[str]:
 
 
 def allow_patterns(entry: ModelEntry) -> list[str] | None:
+    if entry.base_model:
+        return list(GIGAAM_DEV_PARTS)
     if entry.family in {"vad", "gigaam", "onnx"}:
         return _onnx_patterns(entry)
     if entry.family == "whisper-cpu":
@@ -147,6 +150,34 @@ def _silent_tqdm() -> type:
     return Silent
 
 
+def assembled_dir() -> Path:
+    """Папки моделей, собранных из двух репозиториев: внутри только ссылки на кэш Hub."""
+    return Path.home() / ".cache" / "transcriber" / "models"
+
+
+def _assemble(entry: ModelEntry, base: Weights, parts: Weights) -> Weights:
+    """Папка со ссылками: файлы основы, а заменённые части — из своего репозитория.
+
+    Имя папки — ревизии обеих половин, поэтому новая ревизия собирается рядом,
+    а идущий прогон старую не теряет. Ссылки ставятся через `os.replace`: два
+    прогона могут собирать папку одновременно.
+    """
+    folder = assembled_dir() / f"{entry.key}-{str(parts.revision)[:12]}-{str(base.revision)[:12]}"
+    folder.mkdir(parents=True, exist_ok=True)
+    sources = {item.name: item for item in base.path.iterdir() if item.is_file()}
+    sources.update({name: parts.path / part for part, name in GIGAAM_DEV_PARTS.items()})
+    for name, source in sources.items():
+        link = folder / f".{name}.{os.getpid()}.{threading.get_ident()}"
+        link.unlink(missing_ok=True)
+        link.symlink_to(source.resolve(strict=True))
+        os.replace(link, folder / name)
+    pinned = base.pinned and parts.pinned
+    # Основа не с закреплённого коммита — это уже другие веса: своей ревизией
+    # заменённых частей их назвать нельзя, иначе гипотеза осядет в кэше как чужая.
+    revision = parts.revision if base.pinned else f"{parts.revision}+{base.revision}"
+    return Weights(folder, revision, pinned)
+
+
 def fetch(
     entry: ModelEntry,
     *,
@@ -154,7 +185,27 @@ def fetch(
     warn: Callable[[str], None] = _warn,
     quiet: bool = True,
 ) -> Weights:
-    """Локальный путь к весам `entry` по закреплённой ревизии, со скачиванием.
+    """Локальный путь к весам `entry` по закреплённой ревизии, со скачиванием."""
+    if not entry.base_model:
+        return _fetch_repo(entry, download=download, warn=warn, quiet=quiet)
+    base_entry = entry_for_model(entry.base_model)
+    if base_entry is None:
+        raise ValueError(f"Основы {entry.base_model} для {entry.label} нет в каталоге")
+    base = _fetch_repo(base_entry, download=download, warn=warn, quiet=quiet)
+    # Основа найдена, но впереди ещё части: сетевая работа не закончена.
+    threading.current_thread().weights_resolved = False  # type: ignore[attr-defined]
+    parts = _fetch_repo(entry, download=download, warn=warn, quiet=quiet)
+    return _assemble(entry, base, parts)
+
+
+def _fetch_repo(
+    entry: ModelEntry,
+    *,
+    download: Callable[..., str] | None,
+    warn: Callable[[str], None],
+    quiet: bool,
+) -> Weights:
+    """Снапшот одного репозитория по закреплённой ревизии.
 
     Офлайн (`HF_HUB_OFFLINE`, его ставит `load_with_hub_fallback`) — только из
     кэша. Пропавший с Hub коммит (force-push у автора) не роняет установку:

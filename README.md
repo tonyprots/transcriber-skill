@@ -448,7 +448,7 @@ claude plugin validate .
 ## Лицензия
 
 MIT. Модели и сторонние компоненты распространяются под своими лицензиями:
-GigaAM (MIT), Whisper (MIT), Silero VAD (MIT), Sortformer (веса
+GigaAM и GigaAM-Dev (MIT), Whisper (MIT), Silero VAD (MIT), Sortformer (веса
 CC-BY-4.0), FluidAudio (Apache-2.0).
 
 ---

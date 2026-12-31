@@ -15,7 +15,7 @@ import pytest
 
 from audio_transcription import cli
 from audio_transcription.backends import language_hypothesis
-from audio_transcription.catalog import FLUIDAUDIO, SORTFORMER
+from audio_transcription.catalog import FLUIDAUDIO, GIGAAM_DEV, GIGAAM_RUSSIAN, SORTFORMER
 from audio_transcription.models import Diarization, Hypothesis, Segment, SpeakerTurn
 from audio_transcription.routing import language_route
 
@@ -38,6 +38,15 @@ def test_used_models_name_the_diarization_that_ran(kind: str, present: str, abse
 def test_used_models_without_diarization() -> None:
     route = language_route("ru")
     assert cli.models_in_run(_args(), route, None, None) == [route.primary.model]
+
+
+def test_it_terms_names_both_repositories() -> None:
+    """GigaAM-Dev собрана из двух репозиториев, и манифест называет ревизии обоих."""
+    route = language_route("ru", it_terms=True)
+    assert cli.models_in_run(_args("--it-terms"), route, None, None) == [
+        GIGAAM_DEV.model,
+        GIGAAM_RUSSIAN.model,
+    ]
 
 
 requires_speech = pytest.mark.skipif(

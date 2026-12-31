@@ -90,7 +90,10 @@ def test_models_outside_catalog_load_by_name() -> None:
     assert weights.weights_for(catalog.FLUIDAUDIO.model) is None
 
 
-@pytest.mark.parametrize("entry", [entry for entry in catalog.CATALOG if entry.family in {"vad", "gigaam", "onnx"}])
+@pytest.mark.parametrize(
+    "entry",
+    [e for e in catalog.CATALOG if e.family in {"vad", "gigaam", "onnx"} and not e.base_model],
+)
 def test_onnx_patterns_follow_onnx_asr(entry) -> None:
     pytest.importorskip("onnx_asr")
     patterns = weights.allow_patterns(entry)
@@ -188,3 +191,58 @@ def test_download_heartbeat_writes_only_on_growth(monkeypatch) -> None:
     clock[0] = 3.0
     heartbeat(1_000_000, 2)
     assert written == ["загрузка весов: 2 МБ", "загрузка весов: 5 МБ"]
+
+
+@pytest.fixture
+def dev_hub(monkeypatch, tmp_path: Path):
+    """Два репозитория: полная v4 и заменённые части GigaAM-Dev."""
+    monkeypatch.setattr(weights, "assembled_dir", lambda: tmp_path / "models")
+    base, dev = catalog.GIGAAM_RUSSIAN, catalog.GIGAAM_DEV
+    calls = []
+
+    def download(repo, *, revision=None, allow_patterns=None, **_kwargs):
+        calls.append((repo, revision, allow_patterns))
+        folder = tmp_path / repo.replace("/", "--") / "snapshots" / (revision or "f" * 40)
+        folder.mkdir(parents=True, exist_ok=True)
+        names = (
+            catalog.GIGAAM_DEV_PARTS
+            if repo == dev.repo
+            else ("config.json", "v4_rnnt_encoder.onnx", "vocab.txt", *catalog.GIGAAM_DEV_PARTS.values())
+        )
+        for name in names:
+            (folder / name).write_text(f"{repo}:{name}", encoding="utf-8")
+        return str(folder)
+
+    download.calls = calls
+    download.base, download.dev = base, dev
+    return download
+
+
+def test_dev_model_is_v4_with_two_parts_replaced(dev_hub) -> None:
+    found = weights.fetch(catalog.GIGAAM_DEV, download=dev_hub)
+    text = {item.name: item.read_text(encoding="utf-8") for item in found.path.iterdir()}
+    for part, name in catalog.GIGAAM_DEV_PARTS.items():
+        assert text[name] == f"{dev_hub.dev.repo}:{part}"
+    assert text["v4_rnnt_encoder.onnx"] == f"{dev_hub.base.repo}:v4_rnnt_encoder.onnx"
+    assert found.pinned and found.revision == dev_hub.dev.revision
+    # Из репозитория Dev берутся только части: словарь и описание — от v4.
+    assert dev_hub.calls[1] == (dev_hub.dev.repo, dev_hub.dev.revision, list(catalog.GIGAAM_DEV_PARTS))
+    # Основа при этом не тронута, а повторная сборка ничего не ломает.
+    again = weights.fetch(catalog.GIGAAM_DEV, download=dev_hub)
+    assert again.path == found.path
+    assert not [item for item in found.path.iterdir() if item.name.startswith(".")]
+
+
+def test_dev_model_on_unpinned_base_is_not_called_pinned(dev_hub, monkeypatch) -> None:
+    monkeypatch.setenv("TRANSCRIBER_UNPIN", "1")
+    found = weights.fetch(catalog.GIGAAM_DEV, download=dev_hub)
+    assert not found.pinned
+    assert found.revision != catalog.GIGAAM_DEV.revision
+
+
+def test_dev_cache_signature_follows_both_repositories() -> None:
+    from audio_transcription import cli
+
+    signature = cli.weights_signature(_args(), catalog.GIGAAM_DEV.spec)
+    assert signature[catalog.GIGAAM_DEV.model] == catalog.GIGAAM_DEV.revision
+    assert signature[catalog.GIGAAM_RUSSIAN.model] == catalog.GIGAAM_RUSSIAN.revision

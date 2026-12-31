@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .catalog import BackendSpec, PARAKEET_LANGUAGES, parakeet_entry, parakeet_ready
+from .catalog import GIGAAM_DEV as _GIGAAM_DEV
 from .catalog import GIGAAM_RUSSIAN as _GIGAAM_RUSSIAN
 from .catalog import VOSK_RUSSIAN as _VOSK_RUSSIAN
 from .catalog import WHISPER_TURBO as _WHISPER_TURBO
@@ -53,6 +54,7 @@ class LanguageRoute:
 # здесь только сборка маршрутов из них.
 WHISPER_TURBO = _WHISPER_TURBO.spec
 GIGAAM_RUSSIAN = _GIGAAM_RUSSIAN.spec
+GIGAAM_DEV = _GIGAAM_DEV.spec
 VOSK_RUSSIAN = _VOSK_RUSSIAN.spec
 
 
@@ -64,22 +66,27 @@ def normalize_language(language: str) -> str:
 
 
 def language_route(
-    language: str, *, offline: bool = False, whisper_model: str | None = None
+    language: str,
+    *,
+    offline: bool = False,
+    whisper_model: str | None = None,
+    it_terms: bool = False,
 ) -> LanguageRoute:
     """Какие модели слушают запись на этом языке.
 
     `offline` и `whisper_model` влияют только на языки Parakeet: названную
     человеком модель Whisper маршрут не подменяет, а офлайн без скачанного
-    Parakeet запись разбирает Whisper, как до 0.27.
+    Parakeet запись разбирает Whisper, как до 0.27. `it_terms` меняет только
+    русскую основную модель на GigaAM-Dev, проверяющие остаются прежними.
     """
     normalized = normalize_language(language)
     if normalized == AUTO_LANGUAGE:
         raise ValueError("Язык auto нужно сначала определить: маршрут строится по коду языка")
     if normalized == "ru":
         return LanguageRoute(
-            "ru-gigaam-v4e2e-whisper-turbo",
+            "ru-gigaam-dev-whisper-turbo" if it_terms else "ru-gigaam-v4e2e-whisper-turbo",
             "ru",
-            GIGAAM_RUSSIAN,
+            GIGAAM_DEV if it_terms else GIGAAM_RUSSIAN,
             WHISPER_TURBO,
             True,
             light_verifier=VOSK_RUSSIAN,
