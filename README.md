@@ -123,7 +123,7 @@
   ([замер](experiments/european-languages/report.md)). Остальные языки
   остаются за Whisper.
 
-Версия 0.28.0. Автор — [Антон Проценко](https://tonyprots.ru).
+Версия 0.28.1. Автор — [Антон Проценко](https://tonyprots.ru).
 
 ## Что внутри
 

@@ -241,9 +241,17 @@ def test_dev_model_is_v4_with_two_parts_replaced(dev_hub) -> None:
 NAMED = [entry for entry in catalog.CATALOG if entry.files] + [catalog.PARAKEET_FULL]
 
 
+def _needs_its_library(entry) -> None:
+    # Имена файлов MLX-моделей знает mlx-audio. На Linux его нет, и этих
+    # моделей скилл там не качает.
+    if entry.family in {"whisper", "diarization"}:
+        pytest.importorskip("mlx_audio")
+
+
 @pytest.mark.parametrize("entry", [e for e in NAMED if not e.base_model], ids=lambda entry: entry.key)
 def test_pinned_weights_do_not_need_the_repository_listing(entry, monkeypatch, tmp_path: Path) -> None:
     """Список файлов Hugging Face закрывает лимитом раньше самих файлов."""
+    _needs_its_library(entry)
     import huggingface_hub
 
     asked = []
@@ -263,6 +271,7 @@ def test_pinned_weights_do_not_need_the_repository_listing(entry, monkeypatch, t
 @pytest.mark.parametrize("entry", NAMED, ids=lambda entry: entry.key)
 def test_named_files_cover_what_the_library_asks_for(entry) -> None:
     """Сменили ревизию или модель, а имена забыли — прогон упал бы у пользователя."""
+    _needs_its_library(entry)
     from fnmatch import fnmatch
 
     patterns = weights.allow_patterns(entry) or []
