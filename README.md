@@ -123,7 +123,7 @@
   ([замер](experiments/european-languages/report.md)). Остальные языки
   остаются за Whisper.
 
-Версия 0.28.1. Автор — [Антон Проценко](https://tonyprots.ru).
+Версия 0.28.2. Автор — [Антон Проценко](https://tonyprots.ru).
 
 ## Что внутри
 
@@ -184,8 +184,11 @@ Hugging Face там обычно закрыт сетевой политикой 
 
 ```text
 /plugin marketplace add tonyprots/transcriber-skill
-/plugin install transcriber@tonyprots
+/plugin install transcriber@tonyprots-transcriber
 ```
+
+Если плагин уже стоит как `transcriber@tonyprots`, см.
+[«Плагин установлен до версии 0.28.2»](#плагин-установлен-до-версии-0282).
 
 ```bash
 npx skills add tonyprots/transcriber-skill
@@ -229,6 +232,38 @@ PyTorch-версии GigaAM не переиспользуется. Другую 
 Python или явный `--allow-unlocked`. Установщик берёт последний тег релиза
 (`TRANSCRIBER_REF=main` — свежий код); релизы неизменяемы, и переставленный тег
 установщик не примет. Каждый тег проходит прогон на настоящих весах в CI.
+
+### Плагин установлен до версии 0.28.2
+
+До версии 0.28.2 каталог плагинов назывался `tonyprots`, и так же назывались
+каталоги [html-deck](https://github.com/tonyprots/html-deck-skill) и
+[cinematic-deck](https://github.com/tonyprots/cinematic-deck-skill). Claude Code
+не подключает два каталога с одним именем, поэтому из трёх плагинов ставился
+только один. Теперь у каждого каталога своё имя.
+
+Переустанавливать transcriber не нужно. Он остаётся в списке плагинов как
+`transcriber@tonyprots`, и два других ставятся рядом с ним. Обновляет его
+прежняя команда:
+
+```bash
+claude plugin update transcriber@tonyprots
+```
+
+Команды с новым именем при такой установке не сработают. Чтобы перейти на новое
+имя, удалите старый каталог и поставьте плагин заново. Вместе с каталогом
+удалится и сам transcriber, поэтому нужны все три команды. Модели и словарь
+останутся, а `.venv` с пакетами придётся создать ещё раз:
+
+```bash
+claude plugin marketplace remove tonyprots
+claude plugin marketplace add tonyprots/transcriber-skill
+claude plugin install transcriber@tonyprots-transcriber
+```
+
+Если вы переносите `settings.json` на другой компьютер, замените в нём старое
+имя: в `extraKnownMarketplaces` ключ `tonyprots` на `tonyprots-transcriber`,
+в `enabledPlugins` ключ `transcriber@tonyprots` на
+`transcriber@tonyprots-transcriber`. По старому имени плагин там не установится.
 
 ## Использование
 
@@ -493,7 +528,8 @@ Glossary terms the verifier spelled right replace near-misses of the primary
 model, names the primary model dropped are surfaced at the top of the review
 queue, and a launchd watcher transcribes Handy dictations in the background.
 The default max mode runs at a quarter to a third of real time on an Apple M1. Install
-with `/plugin marketplace add tonyprots/transcriber-skill` or
+with `/plugin marketplace add tonyprots/transcriber-skill` and
+`/plugin install transcriber@tonyprots-transcriber`, or
 `npx skills add tonyprots/transcriber-skill`, then run
 `scripts/setup.sh`. Apple Silicon gets the full pipeline; on Linux the
 Russian route runs in full with a CPU Whisper verifier, without diarization. MIT license, by

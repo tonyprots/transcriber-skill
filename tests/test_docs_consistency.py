@@ -12,6 +12,7 @@
 """
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -88,6 +89,18 @@ def test_plugin_manifests_match_code() -> None:
     for name in (".claude-plugin/plugin.json", ".claude-plugin/marketplace.json"):
         text = (ROOT / name).read_text(encoding="utf-8")
         assert f'"version": "{__version__}"' in text, f"{name} не знает про {__version__}"
+
+
+def test_marketplace_has_its_own_name() -> None:
+    """С общим именем Claude Code подключает только один каталог из трёх."""
+    plugin, market = (
+        json.loads((ROOT / ".claude-plugin" / name).read_text(encoding="utf-8"))["name"]
+        for name in ("plugin.json", "marketplace.json")
+    )
+    assert (plugin, market) == ("transcriber", "tonyprots-transcriber")
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    for command in ("/plugin install", "claude plugin install"):
+        assert f"{command} {plugin}@{market}" in readme
 
 
 def test_pyproject_version_matches_code() -> None:
