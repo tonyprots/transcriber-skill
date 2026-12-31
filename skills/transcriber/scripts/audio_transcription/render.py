@@ -12,6 +12,7 @@ from typing import Any
 from .audio import SAMPLE_RATE, MediaToolError
 from .models import Correction, Diarization, Hypothesis, MediaInfo, ReviewItem, Section, Segment
 from .reconcile import MINOR_KINDS, normalize_text
+from .speaker_names import clues
 
 
 def format_timestamp(seconds: float, *, srt: bool = False) -> str:
@@ -487,13 +488,21 @@ def _write_texts(
     (directory / "subtitles.vtt").write_text(_vtt(readable_segments, names), encoding="utf-8")
 
 
-def rename_speakers(output_dir: Path, names: SpeakerNames) -> list[str]:
+def rename_speakers(
+    output_dir: Path,
+    names: SpeakerNames,
+    *,
+    evidence: dict[str, dict[str, Any]] | None = None,
+) -> list[str]:
     """Переписывает готовый результат с именами вместо «Спикер N».
 
     Имена обычно известны только после чтения текста, поэтому пересборка
     идёт из `segments.json`, без пересчёта звука. Машинные файлы (`raw.json`,
     `segments.json`, `speakers.json`) хранят исходные метки: имя — подпись для
     человека, а не данные. Возвращает метки, которых в записи нет.
+
+    `evidence` — цитаты, по которым имя нашёл `name_speakers.py`. Имя, заданное
+    человеком поверх, цитату этой метки снимает: она больше ничего не доказывает.
     """
     output_dir = output_dir.expanduser().resolve()
     manifest_path = output_dir / "manifest.json"
@@ -519,8 +528,18 @@ def rename_speakers(output_dir: Path, names: SpeakerNames) -> list[str]:
     )
     _write_texts(output_dir, lexical, readable, scope=scope, names=merged)
     manifest["speaker_names"] = merged
+    proofs = {key: item for key, item in (manifest.get("speaker_name_evidence") or {}).items() if key not in names}
+    proofs |= evidence or {}
+    manifest.pop("speaker_name_evidence", None)
+    if proofs:
+        manifest["speaker_name_evidence"] = proofs
     _write_json(manifest_path, manifest)
     return sorted(set(names) - present)
+
+
+def _name_clue_count(segments: list[Segment], names: SpeakerNames | None) -> int:
+    unnamed = {speaker for segment in segments for speaker in segment.speakers} - {"unknown", *(names or {})}
+    return len(clues(segments)) if unnamed else 0
 
 
 def write_bundle(
@@ -604,6 +623,9 @@ def write_bundle(
             "diarization_model": diarization.model if diarization else None,
             "speaker_count": len(diarization.speakers) if diarization else None,
             "speaker_names": speaker_names or {},
+            # Сколько реплик подсказывают имена ещё не подписанных меток:
+            # ненулевое число — повод запустить `name_speakers.py`.
+            "name_clues": _name_clue_count(readable_segments, speaker_names) if diarization else 0,
             "timings_seconds": timings or {},
             "files": files,
         }
