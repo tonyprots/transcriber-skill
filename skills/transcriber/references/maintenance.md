@@ -44,8 +44,8 @@
    временная правка `revision`): для русского — `experiments/public-benchmark`
    и личная выборка, для английского — `experiments/english-bakeoff`, для
    остальных языков Parakeet — как в `experiments/european-languages`.
-3. Хуже не стало — в одном коммите: новый `revision` и `calibrated` в
-   `catalog.py`, новые цифры в [quality.md](quality.md). Стало хуже — оставить
+3. Хуже не стало — в одном коммите: новый `revision`, `files` (имена файлов на
+   этой ревизии) и `calibrated` в `catalog.py`, новые цифры в [quality.md](quality.md). Стало хуже — оставить
    старый коммит и записать отказ в [decisions.md](decisions.md).
 4. `pytest -m slow` — сквозной прогон на настоящих весах, затем релиз.
 

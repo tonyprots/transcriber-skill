@@ -70,6 +70,10 @@ class ModelEntry:
     # части, остальное берётся у основы (`weights._assemble`). Имя основы — то,
     # под которым такую модель знает onnx-asr.
     base_model: str | None = None
+    # Файлы закреплённой ревизии, которые нужны модели. С ними загрузка не
+    # спрашивает у Hugging Face список репозитория: этот адрес упирается в лимит
+    # (429) раньше самих файлов. Меняются вместе с `revision`; пусто — по списку.
+    files: tuple[str, ...] = ()
 
     @property
     def spec(self) -> BackendSpec:
@@ -144,6 +148,7 @@ SILERO_VAD = ModelEntry(
     model="silero",
     repo="istupakov/silero-vad-onnx",
     revision="b3e3ee3cce4c11ceb63b1a0b229d916069c1ddf6",
+    files=("config.json", "silero_vad.onnx"),
     download_gb=0.01,
     upstream="Silero Team; ONNX-сборка Ильи Ступакова (istupakov), автора onnx-asr",
     calibration_note="границы окон общие для всех маршрутов, отдельного WER у VAD нет",
@@ -157,6 +162,13 @@ GIGAAM_RUSSIAN = ModelEntry(
     model="gigaam-v4-e2e-rnnt",
     repo="istupakov/gigaam-v4-onnx",
     revision="a1aca9f54f4e6bb5703836d8978548e2fdab1583",
+    files=(
+        "config.json",
+        "v4_rnnt_encoder.onnx",
+        "v4_rnnt_e2e_decoder.onnx",
+        "v4_rnnt_e2e_joint.onnx",
+        "v4_rnnt_e2e_vocab.txt",
+    ),
     download_gb=0.9,
     upstream="GigaAM v4 — Сбер (SberDevices); ONNX-конвертация Ильи Ступакова (istupakov)",
     calibrated=date(2026, 12, 4),
@@ -178,6 +190,7 @@ GIGAAM_DEV = ModelEntry(
     base_model=GIGAAM_RUSSIAN.model,
     repo="Valeriy-P/gigaam-dev-onnx",
     revision="a7f0ae4fc7f2d062db156ab7d4e5ba96663f8dfe",
+    files=("decoder.onnx", "joint.onnx"),
     download_gb=0.007,
     upstream="GigaAM-Dev — alesha-pro, дообучение GigaAM v4 (Сбер); ONNX-конвертация — Valeriy-P",
     calibrated=date(2026, 12, 31),
@@ -202,6 +215,7 @@ GIGAAM_MULTILINGUAL_FAST = ModelEntry(
     quantization="int8",
     repo="istupakov/gigaam-multilingual-ctc-onnx",
     revision="458860e1983aef670dd9795fb6af603c82767d5d",
+    files=("config.json", "multilingual_ctc.int8.onnx", "multilingual_vocab.txt"),
     download_gb=0.2,
     upstream="GigaAM Multilingual — Сбер (SberDevices); ONNX-конвертация Ильи Ступакова",
     calibrated=date(2026, 9, 20),
@@ -221,6 +235,7 @@ PARAKEET = ModelEntry(
     quantization="int8",
     repo="istupakov/parakeet-tdt-0.6b-v3-onnx",
     revision="14bad591109f9512ad41f964d38c55b3c5d4a67e",
+    files=("config.json", "encoder-model.int8.onnx", "decoder_joint-model.int8.onnx", "vocab.txt"),
     download_gb=0.66,
     upstream="Parakeet TDT 0.6B v3 — NVIDIA NeMo; ONNX-конвертация Ильи Ступакова (istupakov)",
     calibrated=date(2026, 12, 28),
@@ -240,6 +255,13 @@ PARAKEET_FULL = replace(
     role="прежняя сборка той же модели, только если уже скачана",
     quantization=None,
     revision="8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce",
+    files=(
+        "config.json",
+        "encoder-model.onnx",
+        "encoder-model.onnx.data",
+        "decoder_joint-model.onnx",
+        "vocab.txt",
+    ),
     download_gb=2.4,
 )
 
@@ -276,6 +298,20 @@ WHISPER_TURBO = ModelEntry(
     model="mlx-community/whisper-large-v3-turbo-asr-fp16",
     repo="mlx-community/whisper-large-v3-turbo-asr-fp16",
     revision="624c19c9af5603fa73b83bce14d4aeea96156d18",
+    files=(
+        "config.json",
+        "model.safetensors",
+        "model.safetensors.index.json",
+        "tokenizer.json",
+        "tokenizer_config.json",
+        "vocab.json",
+        "merges.txt",
+        "added_tokens.json",
+        "special_tokens_map.json",
+        "normalizer.json",
+        "generation_config.json",
+        "preprocessor_config.json",
+    ),
     download_gb=1.5,
     upstream="Whisper large-v3-turbo — OpenAI; сборка под MLX — mlx-community",
     calibrated=LAST_CALIBRATION,
@@ -294,6 +330,7 @@ VOSK_RUSSIAN = ModelEntry(
     model="alphacep/vosk-model-ru",
     repo="alphacep/vosk-model-ru",
     revision="df6a54a4d8e5d43e82675e4f5dba2d507731a0d1",
+    files=("am-onnx/encoder.onnx", "am-onnx/decoder.onnx", "am-onnx/joiner.onnx", "lang/tokens.txt"),
     download_gb=0.25,
     upstream="Alpha Cephei; запускается через onnx-asr",
     calibrated=date(2026, 9, 12),
@@ -311,6 +348,7 @@ FASTER_WHISPER_FALLBACK = ModelEntry(
     model="medium",
     repo="Systran/faster-whisper-medium",
     revision="08e178d48790749d25932bbc082711ddcfdfbc4f",
+    files=("config.json", "model.bin", "tokenizer.json", "vocabulary.txt"),
     download_gb=1.5,
     upstream="Whisper medium — OpenAI; сборка CTranslate2 — Systran",
     calibrated=LAST_CALIBRATION,
@@ -325,6 +363,7 @@ SORTFORMER = ModelEntry(
     model="mlx-community/diar_sortformer_4spk-v1-fp16",
     repo="mlx-community/diar_sortformer_4spk-v1-fp16",
     revision="5233f9c657bf5e5535b7b79de040dab3ff9b905f",
+    files=("config.json", "model.safetensors"),
     download_gb=0.2,
     upstream="Sortformer — NVIDIA NeMo; сборка под MLX — mlx-community",
     calibrated=LAST_CALIBRATION,

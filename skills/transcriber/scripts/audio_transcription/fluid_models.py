@@ -39,6 +39,15 @@ REQUIRED = (
     *(f"{name}.mlmodelc/{part}" for name in MODELS for part in ("coremldata.bin", "model.mil", "weights/weight.bin")),
     *FILES,
 )
+# Все файлы набора на закреплённой ревизии (`FLUIDAUDIO.revision`).
+PUBLISHED = (
+    *FILES,
+    *(
+        f"{name}.mlmodelc/{part}"
+        for name in MODELS
+        for part in ("metadata.json", "coremldata.bin", "analytics/coremldata.bin", "model.mil", "weights/weight.bin")
+    ),
+)
 
 # Бинарник берёт адрес реестра моделей из этих переменных. Закрытый локальный
 # порт (discard): если до загрузки всё же дойдёт, она упадёт сразу и наружу не
@@ -136,7 +145,7 @@ def _foreign(target: Path) -> list[str]:
     """Что в каталоге не из нашего набора: такое не перезаписываем.
 
     Набор и служебный `.cache` huggingface_hub — следы прерванной загрузки,
-    которую snapshot_download сам докачает и сверит. `.DS_Store` кладёт Finder.
+    которую huggingface_hub сам докачает и сверит. `.DS_Store` кладёт Finder.
     """
     if not target.is_dir():
         return []
@@ -184,7 +193,7 @@ def ensure(target: Path | None = None, *, offline: bool = False, quiet: bool = F
             "без --offline или prefetch_models.py --diarize"
         )
     try:
-        from huggingface_hub import snapshot_download
+        from huggingface_hub import hf_hub_download
     except ImportError as error:
         raise ModelsUnavailable("Не установлен huggingface_hub") from error
     target.mkdir(parents=True, exist_ok=True)
@@ -197,13 +206,15 @@ def ensure(target: Path | None = None, *, offline: bool = False, quiet: bool = F
 
         extra["tqdm_class"] = _silent_tqdm()
     try:
-        snapshot_download(
-            repo_id=FLUIDAUDIO.repo,
-            revision=FLUIDAUDIO.revision,
-            local_dir=target,
-            allow_patterns=[*FILES, *(f"{name}.mlmodelc/**" for name in MODELS)],
-            **extra,
-        )
+        # По именам, без списка репозитория: см. `ModelEntry.files`.
+        for name in PUBLISHED:
+            hf_hub_download(
+                repo_id=FLUIDAUDIO.repo,
+                filename=name,
+                revision=FLUIDAUDIO.revision,
+                local_dir=target,
+                **extra,
+            )
     except Exception as error:
         raise ModelsUnavailable(f"CoreML-модели FluidAudio не скачались: {error}") from error
     if not ready(target):

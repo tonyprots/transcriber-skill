@@ -222,20 +222,20 @@ def _fetch_repo(
         extra = {"tqdm_class": _silent_tqdm()} if quiet else {}
 
         def download(repo: str, *, allow_patterns: list[str] | None, **kwargs: Any) -> str:
-            if entry.base_model:
-                # Имена частей известны точно, список репозитория не нужен. Адрес
-                # списка Hugging Face закрывает первым: 2026-12-31 он весь день
-                # отвечал 429, а сами файлы отдавались.
-                parts = [hf_hub_download(repo, name, **kwargs, **extra) for name in allow_patterns or ()]
-                return str(Path(parts[0]).parent)
+            if entry.files and kwargs.get("revision") == entry.revision:
+                paths = [hf_hub_download(repo, name, **kwargs, **extra) for name in entry.files]
+                # Имя бывает с папкой («lang/tokens.txt»): корень снапшота выше.
+                return str(Path(paths[0]).parents[entry.files[0].count("/")])
             return snapshot_download(repo, allow_patterns=allow_patterns, **kwargs, **extra)
-    from huggingface_hub.errors import RevisionNotFoundError
+    # На запрос файла из пропавшей ревизии Hub отвечает «нет файла», а не «нет
+    # ревизии». Обрыв сети и лимит — другие ошибки, на `main` они не ведут.
+    from huggingface_hub.errors import RemoteEntryNotFoundError, RevisionNotFoundError
 
     patterns = allow_patterns(entry)
     wanted = None if unpinned() else entry.revision
     try:
         path = Path(download(entry.repo, revision=wanted, allow_patterns=patterns))
-    except RevisionNotFoundError:
+    except (RevisionNotFoundError, RemoteEntryNotFoundError):
         try:
             path = Path(
                 download(entry.repo, revision=wanted, allow_patterns=patterns, local_files_only=True)

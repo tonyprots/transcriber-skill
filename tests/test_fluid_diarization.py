@@ -226,6 +226,12 @@ def _complete(target: Path) -> None:
         path.write_text("x", encoding="utf-8")
 
 
+def _put(*, local_dir: Path, filename: str, **_kwargs) -> None:
+    path = Path(local_dir) / filename
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("x", encoding="utf-8")
+
+
 def test_models_ready_skip_download(tmp_path: Path) -> None:
     _complete(tmp_path)
     assert fluid_models.ensure(tmp_path, offline=True) == "ready"
@@ -241,7 +247,7 @@ def test_foreign_content_is_not_overwritten(monkeypatch, tmp_path: Path) -> None
 
     (tmp_path / "plda-parameters.json").write_text("{}", encoding="utf-8")
     (tmp_path / "notes.txt").write_text("чужое", encoding="utf-8")
-    monkeypatch.setattr(huggingface_hub, "snapshot_download", lambda **_kwargs: pytest.fail("перезапись чужого"))
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", lambda **_kwargs: pytest.fail("перезапись чужого"))
     with pytest.raises(fluid_models.ModelsUnavailable, match="notes.txt"):
         fluid_models.ensure(tmp_path)
     assert (tmp_path / "notes.txt").read_text(encoding="utf-8") == "чужое"
@@ -263,11 +269,11 @@ def test_interrupted_download_resumes(monkeypatch, tmp_path: Path) -> None:
 
     def resume(**kwargs):
         calls.append(kwargs)
-        _complete(Path(kwargs["local_dir"]))
+        _put(**kwargs)
 
-    monkeypatch.setattr(huggingface_hub, "snapshot_download", resume)
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", resume)
     assert fluid_models.ensure(tmp_path) == "downloaded"
-    assert len(calls) == 1 and calls[0]["revision"] == fluid_models.FLUIDAUDIO.revision
+    assert {call["revision"] for call in calls} == {fluid_models.FLUIDAUDIO.revision}
 
 
 @pytest.mark.parametrize("error", [OSError("сеть"), RuntimeError("Hub ответил 500")])
@@ -277,7 +283,7 @@ def test_download_failure_is_models_unavailable(monkeypatch, tmp_path: Path, err
     def broken(**_kwargs):
         raise error
 
-    monkeypatch.setattr(huggingface_hub, "snapshot_download", broken)
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", broken)
     with pytest.raises(fluid_models.ModelsUnavailable, match="не скачались"):
         fluid_models.ensure(tmp_path / "models")
 
@@ -285,7 +291,7 @@ def test_download_failure_is_models_unavailable(monkeypatch, tmp_path: Path, err
 def test_incomplete_after_download_is_reported(monkeypatch, tmp_path: Path) -> None:
     import huggingface_hub
 
-    monkeypatch.setattr(huggingface_hub, "snapshot_download", lambda **_kwargs: None)
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", lambda **_kwargs: None)
     with pytest.raises(fluid_models.ModelsUnavailable, match="неполон"):
         fluid_models.ensure(tmp_path / "models")
 
@@ -293,19 +299,19 @@ def test_incomplete_after_download_is_reported(monkeypatch, tmp_path: Path) -> N
 def test_download_uses_pinned_revision(monkeypatch, tmp_path: Path) -> None:
     calls: list[dict] = []
 
-    def fake_snapshot(**kwargs):
+    def fake_file(**kwargs):
         calls.append(kwargs)
-        _complete(Path(kwargs["local_dir"]))
+        _put(**kwargs)
 
     import huggingface_hub
 
-    monkeypatch.setattr(huggingface_hub, "snapshot_download", fake_snapshot)
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", fake_file)
     assert fluid_models.ensure(tmp_path / "models") == "downloaded"
     assert calls[0]["revision"] == fluid_models.FLUIDAUDIO.revision
     assert calls[0]["repo_id"] == fluid_models.FLUIDAUDIO.repo
-    assert sorted(calls[0]["allow_patterns"]) == sorted(
-        [*fluid_models.FILES, *(f"{name}.mlmodelc/**" for name in ("Segmentation", "Embedding", "FBank", "PldaRho"))]
-    )
+    # Каждый файл — по имени: список репозитория Hugging Face закрывает лимитом первым.
+    assert {call["filename"] for call in calls} == set(fluid_models.PUBLISHED)
+    assert set(fluid_models.REQUIRED) <= set(fluid_models.PUBLISHED)
 
 
 class _Response:
@@ -624,15 +630,16 @@ def test_models_download_quietly_in_worker(monkeypatch, tmp_path: Path) -> None:
 
     calls: list[dict] = []
 
-    def fake_snapshot(**kwargs):
+    def fake_file(**kwargs):
         calls.append(kwargs)
-        _complete(Path(kwargs["local_dir"]))
+        _put(**kwargs)
 
-    monkeypatch.setattr(huggingface_hub, "snapshot_download", fake_snapshot)
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", fake_file)
     fluid_models.ensure(tmp_path / "quiet", quiet=True)
     fluid_models.ensure(tmp_path / "loud")
-    assert calls[0]["tqdm_class"].__name__ == "Silent"
-    assert "tqdm_class" not in calls[1]  # prefetch и setup показывают полосу
+    quiet, loud = calls[: len(fluid_models.PUBLISHED)], calls[len(fluid_models.PUBLISHED) :]
+    assert {call["tqdm_class"].__name__ for call in quiet} == {"Silent"}
+    assert loud and not any("tqdm_class" in call for call in loud)  # prefetch и setup показывают полосу
 
 
 class _Blocks(_Response):

@@ -4,7 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from huggingface_hub.errors import RevisionNotFoundError
+from huggingface_hub.errors import RemoteEntryNotFoundError, RevisionNotFoundError
 
 from audio_transcription import catalog, weights
 
@@ -53,14 +53,18 @@ class _Gone(RevisionNotFoundError):
         Exception.__init__(self, "коммита больше нет")
 
 
-def _gone() -> None:
-    raise _Gone()
+class _NoFile(RemoteEntryNotFoundError):
+    """Так Hub отвечает на файл из пропавшей ревизии."""
+
+    def __init__(self) -> None:
+        Exception.__init__(self, "нет такого файла")
 
 
-def test_vanished_commit_is_served_from_cache_first(tmp_path: Path) -> None:
+@pytest.mark.parametrize("error", [_Gone, _NoFile])
+def test_vanished_commit_is_served_from_cache_first(tmp_path: Path, error) -> None:
     def download(repo, **kwargs):
         if not kwargs.get("local_files_only"):
-            _gone()
+            raise error()
         return _snapshot(tmp_path, kwargs["revision"])
 
     warnings: list[str] = []
@@ -69,12 +73,13 @@ def test_vanished_commit_is_served_from_cache_first(tmp_path: Path) -> None:
     assert warnings == []
 
 
-def test_vanished_commit_falls_back_to_main_loudly(tmp_path: Path) -> None:
+@pytest.mark.parametrize("error", [_Gone, _NoFile])
+def test_vanished_commit_falls_back_to_main_loudly(tmp_path: Path, error) -> None:
     def download(repo, **kwargs):
         if kwargs.get("revision"):
             if kwargs.get("local_files_only"):
                 raise FileNotFoundError("в кэше нет")
-            _gone()
+            raise error()
         return _snapshot(tmp_path, "e" * 40)
 
     warnings: list[str] = []
@@ -233,23 +238,67 @@ def test_dev_model_is_v4_with_two_parts_replaced(dev_hub) -> None:
     assert not [item for item in found.path.iterdir() if item.name.startswith(".")]
 
 
-def test_dev_parts_do_not_need_the_repository_listing(dev_hub, monkeypatch) -> None:
+NAMED = [entry for entry in catalog.CATALOG if entry.files] + [catalog.PARAKEET_FULL]
+
+
+@pytest.mark.parametrize("entry", [e for e in NAMED if not e.base_model], ids=lambda entry: entry.key)
+def test_pinned_weights_do_not_need_the_repository_listing(entry, monkeypatch, tmp_path: Path) -> None:
     """Список файлов Hugging Face закрывает лимитом раньше самих файлов."""
     import huggingface_hub
 
-    def one_file(repo, name, *, revision=None, **_kwargs):
-        return str(Path(dev_hub(repo, revision=revision)) / name)
+    asked = []
 
-    def listing(repo, **kwargs):
-        assert repo != catalog.GIGAAM_DEV.repo, "части известны по именам"
-        return dev_hub(repo, **{key: kwargs[key] for key in ("revision", "allow_patterns")})
+    def one_file(repo, name, *, revision=None, **_kwargs):
+        asked.append((repo, name, revision))
+        return str(tmp_path / "snapshots" / revision / name)
 
     monkeypatch.setattr(huggingface_hub, "hf_hub_download", one_file)
-    monkeypatch.setattr(huggingface_hub, "snapshot_download", listing)
-    found = weights.fetch(catalog.GIGAAM_DEV)
+    monkeypatch.setattr(huggingface_hub, "snapshot_download", lambda *_a, **_k: pytest.fail("запрошен список"))
+    found = weights.fetch(entry)
+    assert asked == [(entry.repo, name, entry.revision) for name in entry.files]
+    assert found.path == tmp_path / "snapshots" / entry.revision
     assert found.pinned
-    for part, name in catalog.GIGAAM_DEV_PARTS.items():
-        assert (found.path / name).read_text(encoding="utf-8") == f"{dev_hub.dev.repo}:{part}"
+
+
+@pytest.mark.parametrize("entry", NAMED, ids=lambda entry: entry.key)
+def test_named_files_cover_what_the_library_asks_for(entry) -> None:
+    """Сменили ревизию или модель, а имена забыли — прогон упал бы у пользователя."""
+    from fnmatch import fnmatch
+
+    patterns = weights.allow_patterns(entry) or []
+    assert all(any(fnmatch(name, pattern) for pattern in patterns) for name in entry.files)
+    if entry.family in {"vad", "gigaam", "onnx"} and not entry.base_model:
+        optional = {"config.json", "config.yaml"}
+        needed = [p for p in patterns if p not in optional and not p.endswith("?data")]
+        assert all(any(fnmatch(name, pattern) for name in entry.files) for pattern in needed)
+
+
+def test_rate_limit_is_not_a_vanished_commit(monkeypatch) -> None:
+    """Лимит или обрыв не повод молча взять непроверенные веса с `main`."""
+    import huggingface_hub
+
+    def limited(*_args, **_kwargs):
+        raise OSError("429 Too Many Requests")
+
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", limited)
+    monkeypatch.setattr(huggingface_hub, "snapshot_download", lambda *_a, **_k: pytest.fail("ушли на main"))
+    with pytest.raises(OSError, match="429"):
+        weights.fetch(catalog.SILERO_VAD)
+
+
+def test_only_abandoned_models_still_need_the_listing() -> None:
+    # Ревизия canary-en пропала с Hub, в маршрутах её нет; FluidAudio знает
+    # имена сам (`fluid_models.PUBLISHED`).
+    assert {e.key for e in catalog.CATALOG if e.repo and not e.files} == {"canary-en", "fluidaudio"}
+
+
+def test_unpinned_weights_still_use_the_listing(monkeypatch, tmp_path: Path) -> None:
+    import huggingface_hub
+
+    monkeypatch.setenv("TRANSCRIBER_UNPIN", "1")
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", lambda *_a, **_k: pytest.fail("имена другой ревизии"))
+    monkeypatch.setattr(huggingface_hub, "snapshot_download", lambda *_a, **_k: _snapshot(tmp_path, "f" * 40))
+    assert not weights.fetch(catalog.SILERO_VAD).pinned
 
 
 def test_dev_model_on_unpinned_base_is_not_called_pinned(dev_hub, monkeypatch) -> None:
